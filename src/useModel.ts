@@ -9,6 +9,7 @@ import demoFile from "../config/fixtures/demo.json";
 import moneyFile from "../config/fixtures/money.json";
 import errorFile from "../config/fixtures/error.json";
 import nodataFile from "../config/fixtures/nodata.json";
+import { en } from "./locale/en";
 import type { Model, ProviderSnapshot, Settings, Snapshot, Theme } from "./types";
 
 const BUILTIN_THEMES: Theme[] = [
@@ -144,6 +145,28 @@ function useBrowserModel(active: boolean): Model {
   };
 }
 
+/** How long the widget waits for the backend's first answer before it says so. */
+const FIRST_SNAPSHOT_MS = 10_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(
+      () => reject(new Error(en.noAnswer(Math.round(ms / 1000)))),
+      ms,
+    );
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 function useDesktopModel(active: boolean): Model {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -153,20 +176,32 @@ function useDesktopModel(active: boolean): Model {
   useEffect(() => {
     if (!active) return;
     let stop = false;
+    let received = false;
     let unlisten = () => {};
     void (async () => {
-      const { invoke } = await import("@tauri-apps/api/core");
-      const { listen } = await import("@tauri-apps/api/event");
       try {
-        const first = await invoke<Snapshot>("snapshot");
+        const { invoke } = await import("@tauri-apps/api/core");
+        const { listen } = await import("@tauri-apps/api/event");
+        // Subscribe without waiting, so nothing here can hang without the timeout below.
+        listen<Snapshot>("snapshot", (event) => {
+          received = true;
+          setSnapshot(event.payload);
+          setError(null);
+        }).then(
+          (off) => {
+            if (stop) off();
+            else unlisten = off;
+          },
+          (err) => console.error("[widget] could not subscribe to snapshot events:", err),
+        );
+        const first = await withTimeout(invoke<Snapshot>("snapshot"), FIRST_SNAPSHOT_MS);
         if (!stop) setSnapshot(first);
       } catch (err) {
-        if (!stop) setError(err instanceof Error ? err.message : String(err));
+        const message = err instanceof Error ? err.message : String(err);
+        console.error("[widget] first snapshot failed:", err);
+        // A snapshot event may already have arrived; then the widget has data and stays up.
+        if (!stop && !received) setError(message);
       }
-      unlisten = await listen<Snapshot>("snapshot", (event) => {
-        setSnapshot(event.payload);
-        setError(null);
-      });
     })();
     return () => {
       stop = true;
@@ -183,6 +218,7 @@ function useDesktopModel(active: boolean): Model {
       setNote(null);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      console.error(`[widget] ${name} failed:`, err);
       setError(message);
     }
   }

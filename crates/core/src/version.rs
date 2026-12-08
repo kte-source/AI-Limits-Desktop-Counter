@@ -32,7 +32,13 @@ mod tests {
 
     #[test]
     fn the_shipped_build_number_is_the_label() {
-        assert_eq!(embedded_version_label(), "261208.0");
+        // Every merge bumps the build, so check the shape rather than a fixed number.
+        let label = embedded_version_label();
+        let (date, count) = label.split_once('.').expect("YYMMDD.X");
+        assert_eq!(date.len(), 6);
+        assert!(date.chars().all(|c| c.is_ascii_digit()));
+        assert!(!count.is_empty() && count.chars().all(|c| c.is_ascii_digit()));
+        assert_ne!(label, "000000.0");
     }
 
     #[test]

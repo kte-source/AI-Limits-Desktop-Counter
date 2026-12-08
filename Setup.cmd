@@ -8,6 +8,7 @@ setlocal
 title AI Limits Desktop Counter - setup
 cd /d "%~dp0"
 set "LOG=%~dp0setup.log"
+set "BUILD_LOG=%~dp0build.log"
 
 echo AI Limits Desktop Counter - setup
 echo Folder: %CD%
@@ -72,15 +73,19 @@ if errorlevel 1 goto :failed
 echo Done.
 
 echo.
-echo Step 2/2: building the widget. The first build takes 5-15 minutes and prints little.
-call npm run tauri -- build --no-bundle >> "%LOG%" 2>&1
-if errorlevel 1 goto :failed
+echo Step 2/2: building the widget. The first build takes 5-15 minutes, later ones
+echo about a minute. Progress is shown below and written to build.log.
+echo Build output: %BUILD_LOG%>> "%LOG%"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& { npm.cmd run tauri -- build --no-bundle 2>&1 | ForEach-Object { \"$_\" } | Tee-Object -FilePath $env:BUILD_LOG; exit $LASTEXITCODE }"
+if errorlevel 1 goto :build_failed
 
 echo.
 echo Setup finished. Start the widget with Start.cmd.
 pause
 exit /b 0
 
+:build_failed
+set "LOG=%BUILD_LOG%"
 :failed
 echo.
 echo Setup failed. The last lines of the log:

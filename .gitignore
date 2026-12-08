@@ -32,3 +32,4 @@ playwright-report/
 test-results/
 blob-report/
 setup.log
+build.log
