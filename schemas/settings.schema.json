@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "settings.schema.json",
+  "title": "AI Limits Desktop Counter settings",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alwaysOnTop": { "type": "boolean" },
+        "dock": {
+          "type": "string",
+          "enum": ["top-left", "top-right", "bottom-left", "bottom-right", "free"]
+        },
+        "margin": { "type": "integer", "minimum": 0, "maximum": 200 },
+        "lockPosition": { "type": "boolean" },
+        "scale": { "type": "number", "minimum": 0.75, "maximum": 2 },
+        "opacity": { "type": "number", "minimum": 0.4, "maximum": 1 },
+        "clickThrough": { "type": "boolean" },
+        "showHeader": { "type": "boolean" }
+      },
+      "required": ["alwaysOnTop", "dock", "margin", "lockPosition", "scale", "opacity", "clickThrough", "showHeader"]
+    },
+    "refresh": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "intervalMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
+        "onStart": { "type": "boolean" },
+        "startRetriesMinutes": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 1440 },
+          "maxItems": 5
+        }
+      },
+      "required": ["enabled", "intervalMinutes", "onStart", "startRetriesMinutes"]
+    },
+    "layout": { "type": "string", "enum": ["compact", "cards", "minimal"] },
+    "theme": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "motion": { "type": "string", "enum": ["full", "calm", "off"] },
+    "lowThreshold": { "type": "number", "minimum": 0, "maximum": 1 },
+    "startWithWindows": { "type": "boolean" },
+    "providers": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$" }
+    },
+    "bridge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "ports": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "prefer": { "type": "string", "enum": ["stable", "testing", "any"] }
+      },
+      "required": ["enabled", "ports", "prefer"]
+    },
+    "demo": { "type": "boolean" }
+  },
+  "required": ["window", "refresh", "layout", "theme", "motion", "lowThreshold", "startWithWindows", "providers", "bridge", "demo"]
+}

@@ -49,3 +49,32 @@ user folders; screenshots and fixtures use demo or invented data only.
 Chosen by the owner so that others may use, modify and share the widget with the
 copyright notice kept. The copyright holder is the owner's GitHub login, not a personal
 name, in line with the no-personal-data rule.
+
+## 2026-12-08: AgenticOS bridge syncs the widget while a local instance is open
+
+The owner asked for this with stage 1. When AgenticOS is listening on `127.0.0.1`
+(stable `7700`, testing `7701`, overridable in settings), the widget reads
+`GET /api/limits` and `GET /api/limits-status` and shows that payload. A manual
+refresh `POST`s `/api/limits-refresh` with the instance token from `GET /api/instance`,
+then reads the same payload back, so the widget and the dashboard stay on one read.
+The token stays in memory, is never written to disk or the log, and is sent only to
+that refresh endpoint. The app never opens a CLI credential file for this. If several
+instances answer, the preferred one wins (default stable) and the others are named in
+settings. Demo mode ignores the bridge numbers so screenshots stay fixed. Dollar
+amounts are shown only when the payload includes `currency` plus a balance or a spent
+amount and a limit. CLI readers remain stage 2 and must not run a second read while
+the bridge is connected.
+
+## 2026-12-08: The running app shows the build number, not a git branch
+
+`config/version.json` starts at `261208.0`. Tauri's package version stays `0.0.0`
+because this project does not use semver. The window shows the build number from
+`version.json`. A merge to `main` titled `Release build-YYMMDD.X` is tagged
+`build-YYMMDD.X` by `.github/workflows/tag.yml`. The workflow does not bump the number.
+
+## 2026-12-08: Demo data is off unless someone turns it on
+
+Outside demo mode the widget shows "no data yet" until AgenticOS (or, in stage 2, a
+CLI) answers. The shipped demo fixture is invented and frozen at `2026-01-01T10:00:00Z`
+so the reset text does not drift. Playwright drives that fixture in a browser. The
+desktop window, tray, docking and a live AgenticOS were not part of that check.

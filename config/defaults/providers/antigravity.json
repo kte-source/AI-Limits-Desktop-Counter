@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../schemas/provider.schema.json",
+  "id": "antigravity",
+  "name": "Google",
+  "tile": "GO",
+  "color": "57, 135, 229",
+  "reader": "builtin:antigravity",
+  "command": { "program": "agy", "paths": [], "env": {} },
+  "timeoutSeconds": 45
+}

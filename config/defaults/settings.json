@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/settings.schema.json",
+  "window": {
+    "alwaysOnTop": true,
+    "dock": "bottom-right",
+    "margin": 12,
+    "lockPosition": false,
+    "scale": 1.0,
+    "opacity": 0.92,
+    "clickThrough": false,
+    "showHeader": true
+  },
+  "refresh": {
+    "enabled": true,
+    "intervalMinutes": 15,
+    "onStart": true,
+    "startRetriesMinutes": [1, 3]
+  },
+  "layout": "compact",
+  "theme": "reactor",
+  "motion": "full",
+  "lowThreshold": 0.15,
+  "startWithWindows": false,
+  "providers": ["claude-code", "codex", "antigravity", "grok"],
+  "bridge": {
+    "enabled": true,
+    "ports": [7700, 7701],
+    "prefer": "stable"
+  },
+  "demo": false
+}

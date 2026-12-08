@@ -49,7 +49,9 @@ config/
   "motion": "full",
   "lowThreshold": 0.15,
   "startWithWindows": false,
-  "providers": ["claude-code", "codex", "antigravity", "grok"]
+  "providers": ["claude-code", "codex", "antigravity", "grok"],
+  "bridge": { "enabled": true, "ports": [7700, 7701], "prefer": "stable" },
+  "demo": false
 }
 ```
 
@@ -60,6 +62,12 @@ config/
 - `intervalMinutes`: 1–1440. The settings window offers 5/10/15/30/60/120 or a custom value.
 - `providers`: order and visibility of the providers in the widget. A provider that is not
   installed is hidden with a one-line note in settings.
+- `bridge`: when enabled, the widget syncs with a local AgenticOS on `127.0.0.1` and the
+  listed ports. `prefer` is `stable`, `testing` or `any`. The preferred instance wins
+  when several answer; if it is down, any instance that answers is used. See
+  `docs/limit-sources.md`.
+- `demo`: sample numbers. Off by default. While it is on, the bridge is not drawn.
+- `startWithWindows` is stored and not applied yet (stage 3).
 
 ## tray.json
 
