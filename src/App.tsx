@@ -15,6 +15,10 @@ export function App() {
   }, [model.desktop]);
 
   useEffect(() => {
+    document.documentElement.dataset.view = view;
+  }, [view]);
+
+  useEffect(() => {
     if (!settings) return;
     document.documentElement.dataset.theme = settings.theme;
     document.documentElement.dataset.motion = settings.motion;

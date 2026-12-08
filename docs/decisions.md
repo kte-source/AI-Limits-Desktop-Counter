@@ -95,3 +95,13 @@ which pushes a `snapshot` event when done. If the first answer does not come wit
 the window says so and the full error goes to the console; `log.txt` records the start
 and how long the first check took. Locks on the shared model are never held across a call
 that may lock it again.
+
+## 2026-12-08: The settings window paints its own dark background
+
+The widget window is transparent, so `html` has no background outside the browser preview.
+The settings window is an ordinary opaque window: with no page background, WebView2 showed
+its default white, and the dark themes' light text became unreadable. The settings view now
+sets `html[data-view="settings"]` to the theme's `--bg-0` with `color-scheme: dark` (dark
+native checkboxes, sliders and selects in the theme's accent), and the Rust window builder
+gives it a dark background color so it does not flash white while loading. `npm run shots`
+checks the settings page with the browser background switched off.

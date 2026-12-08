@@ -378,6 +378,7 @@ fn open_settings(app: &AppHandle) {
         .inner_size(560.0, 780.0)
         .min_inner_size(420.0, 480.0)
         .resizable(true)
+        .background_color(tauri::window::Color(4, 7, 12, 255))
         .build();
 }
 

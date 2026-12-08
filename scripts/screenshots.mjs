@@ -105,6 +105,16 @@ try {
   if ((await page.locator(".panel").getAttribute("data-layout")) !== "cards") throw new Error("layout click failed");
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${out}/settings.png` });
+
+  // The desktop settings window has no browser background: it must still be dark.
+  await page.evaluate(() => { document.documentElement.dataset.browser = "0"; });
+  const settingsBg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  if (settingsBg === "rgba(0, 0, 0, 0)" || settingsBg === "transparent") {
+    throw new Error(`settings window background is ${settingsBg}`);
+  }
+  await page.getByRole("button", { name: "Forest" }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: `${out}/settings-desktop.png` });
   await page.getByRole("button", { name: "Open config folder" }).click();
   await page.getByText("Available in the desktop app.").waitFor();
   await page.screenshot({ path: `${out}/settings-about.png`, fullPage: true });
