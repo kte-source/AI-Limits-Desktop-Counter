@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "provider.schema.json",
+  "title": "AI Limits Desktop Counter provider",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "tile": { "type": "string", "minLength": 1, "maxLength": 4 },
+    "color": { "type": "string", "pattern": "^[0-9]{1,3}, ?[0-9]{1,3}, ?[0-9]{1,3}$" },
+    "reader": {
+      "type": "string",
+      "enum": ["builtin:claude-code", "builtin:codex", "builtin:antigravity", "builtin:grok", "command"]
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "program": { "type": "string", "minLength": 1 },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "paths": { "type": "array", "items": { "type": "string" } },
+        "env": { "type": "object", "additionalProperties": { "type": "string" } }
+      },
+      "required": ["program"]
+    },
+    "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 300 },
+    "links": { "type": "object", "additionalProperties": { "type": "string" } },
+    "map": { "type": "object" }
+  },
+  "required": ["id", "name", "tile", "color", "reader"]
+}

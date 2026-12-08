@@ -1,0 +1,65 @@
+{
+  "asOf": "2026-01-01T10:00:00Z",
+  "providers": [
+    {
+      "id": "claude-code",
+      "name": "Anthropic",
+      "tile": "AN",
+      "color": "217, 89, 38",
+      "plan": "Max",
+      "updatedAt": "2026-01-01T10:00:00Z",
+      "windows": [
+        { "id": "five_hour", "label": "5 h window", "used": 0.62, "resetsAt": "2026-01-01T12:14:00Z" },
+        { "id": "seven_day", "label": "Week", "used": 0.41, "resetsAt": "2026-01-04T16:00:00Z" }
+      ],
+      "money": [],
+      "stale": false,
+      "installed": true
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI",
+      "tile": "OA",
+      "color": "25, 158, 112",
+      "plan": "Plus",
+      "updatedAt": "2026-01-01T10:00:00Z",
+      "windows": [
+        { "id": "five_hour", "label": "5 h window", "used": 0.31, "resetsAt": "2026-01-01T14:02:00Z" },
+        { "id": "seven_day", "label": "Week", "used": 0.18, "resetsAt": "2026-01-06T11:00:00Z" }
+      ],
+      "money": [],
+      "stale": false,
+      "installed": true
+    },
+    {
+      "id": "antigravity",
+      "name": "Google",
+      "tile": "GO",
+      "color": "57, 135, 229",
+      "plan": "AI Pro",
+      "updatedAt": "2026-01-01T10:00:00Z",
+      "windows": [
+        { "id": "five_hour", "label": "5 h window", "used": 0.88, "resetsAt": "2026-01-01T10:51:00Z" },
+        { "id": "seven_day", "label": "Week", "used": 0.57, "resetsAt": "2026-01-03T21:00:00Z" }
+      ],
+      "money": [],
+      "stale": false,
+      "installed": true
+    },
+    {
+      "id": "grok",
+      "name": "xAI",
+      "tile": "XA",
+      "color": "245, 166, 35",
+      "plan": "SuperGrok",
+      "updatedAt": "2026-01-01T10:00:00Z",
+      "windows": [
+        { "id": "five_hour", "label": "5 h window", "used": 0.24, "resetsAt": "2026-01-01T13:40:00Z" },
+        { "id": "seven_day", "label": "Week", "used": 0.15, "resetsAt": "2026-01-06T05:00:00Z" }
+      ],
+      "money": [],
+      "stale": false,
+      "installed": true
+    }
+  ]
+}

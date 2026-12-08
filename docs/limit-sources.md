@@ -121,6 +121,24 @@ The answer varies; accept, in this order:
   `usage.totalUsed.val` / `monthlyLimit.val` look like amounts. Stage 2 must confirm the
   unit (dollars or cents) on real output before showing them as money.
 
+## AgenticOS bridge
+
+When AgenticOS is open, the widget does not spawn the CLIs. It polls
+`http://127.0.0.1:{port}` only (stable `7700`, testing `7701`):
+
+- `GET /api/instance` — `instance`, `label`, and the in-memory refresh token.
+- `GET /api/limits` — harness map. Windows use `used` (0–1, or 0–100) and `resetsAt`.
+  A `model` field is dropped and never shown.
+- `GET /api/limits-status` — last attempt. `not-installed` hides the row,
+  `no-subscription`, `timeout` and `no-login` become the short reasons in the UI.
+  A newer failure keeps the last good windows.
+- `POST /api/limits-refresh` with header `x-aos-token` and `{ "harness": "<id>" }` —
+  only for a manual refresh, and only that endpoint.
+
+Money is mapped only from a `money` array, or from a `spend_limit` window that itself
+contains `currency` and either `balance` or both `spent` and `limit`. A used-percent
+without those amounts stays a percent window, not a dollar row.
+
 ## Not covered
 
 Gemini CLI and Cursor have no official limits command; AgenticOS reads only their token

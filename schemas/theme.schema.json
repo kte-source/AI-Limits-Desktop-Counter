@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "theme.schema.json",
+  "title": "AI Limits Desktop Counter theme",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "tokens": {
+      "type": "object",
+      "properties": {
+        "bg-0": { "type": "string" },
+        "bg-1": { "type": "string" },
+        "panel-rgb": { "type": "string" },
+        "accent-rgb": { "type": "string" },
+        "accent-3-rgb": { "type": "string" },
+        "text-1": { "type": "string" },
+        "text-2": { "type": "string" },
+        "text-3": { "type": "string" }
+      },
+      "additionalProperties": { "type": "string" }
+    }
+  },
+  "required": ["id", "name", "tokens"]
+}

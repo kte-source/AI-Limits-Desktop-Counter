@@ -1,0 +1,728 @@
+//! Load defaults, merge the user's files, and reject a broken file without crashing.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde_json::Value;
+
+use crate::model::{
+    is_id, BridgeSettings, ProviderConfig, RefreshSettings, Settings, Theme, TrayConfig, WindowSettings,
+    BUILTIN_THEMES, THEME_TOKENS,
+};
+
+const SETTINGS_SCHEMA: &str = include_str!("../../../schemas/settings.schema.json");
+const TRAY_SCHEMA: &str = include_str!("../../../schemas/tray.schema.json");
+const PROVIDER_SCHEMA: &str = include_str!("../../../schemas/provider.schema.json");
+const THEME_SCHEMA: &str = include_str!("../../../schemas/theme.schema.json");
+
+const EMBEDDED_SETTINGS: &str = include_str!("../../../config/defaults/settings.json");
+const EMBEDDED_TRAY: &str = include_str!("../../../config/defaults/tray.json");
+const EMBEDDED_CLAUDE: &str = include_str!("../../../config/defaults/providers/claude-code.json");
+const EMBEDDED_CODEX: &str = include_str!("../../../config/defaults/providers/codex.json");
+const EMBEDDED_ANTIGRAVITY: &str = include_str!("../../../config/defaults/providers/antigravity.json");
+const EMBEDDED_GROK: &str = include_str!("../../../config/defaults/providers/grok.json");
+const EMBEDDED_FOREST: &str = include_str!("../../../config/defaults/themes/forest.json");
+
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    pub settings: Settings,
+    pub tray: TrayConfig,
+    pub providers: Vec<ProviderConfig>,
+    pub themes: Vec<Theme>,
+    pub notices: Vec<String>,
+}
+
+pub fn load_config(defaults_dir: &Path, user_dir: &Path) -> AppConfig {
+    let mut notices = Vec::new();
+    let settings_value = resolve_object(
+        "settings.json",
+        &defaults_dir.join("settings.json"),
+        EMBEDDED_SETTINGS,
+        user_dir.join("settings.json"),
+        SETTINGS_SCHEMA,
+        &mut notices,
+    );
+    let tray_value = resolve_object(
+        "tray.json",
+        &defaults_dir.join("tray.json"),
+        EMBEDDED_TRAY,
+        user_dir.join("tray.json"),
+        TRAY_SCHEMA,
+        &mut notices,
+    );
+    let mut providers = provider_values(defaults_dir, &mut notices);
+    apply_user_providers(&mut providers, &user_dir.join("providers"), &mut notices);
+    let mut themes = theme_values(defaults_dir, &mut notices);
+    apply_user_themes(&mut themes, &user_dir.join("themes"), &mut notices);
+
+    let settings = match serde_json::from_value::<Settings>(settings_value) {
+        Ok(settings) => settings,
+        Err(err) => {
+            notices.push(format!("settings.json: {err}"));
+            fallback_settings()
+        }
+    };
+    let tray = match serde_json::from_value::<TrayConfig>(tray_value) {
+        Ok(tray) => tray,
+        Err(err) => {
+            notices.push(format!("tray.json: {err}"));
+            fallback_tray()
+        }
+    };
+    let mut providers = deserialize_providers(providers, &mut notices);
+    providers.sort_by(|a, b| a.id.cmp(&b.id));
+    let themes = deserialize_themes(themes, &mut notices);
+
+    for id in &settings.providers {
+        if !providers.iter().any(|provider| &provider.id == id) {
+            notices.push(format!("settings.json: unknown provider '{id}'"));
+        }
+    }
+
+    // Stable order for the widget follows settings, not the file names.
+    let order = settings.providers.clone();
+    providers.sort_by_key(|provider| {
+        order
+            .iter()
+            .position(|id| id == &provider.id)
+            .unwrap_or(usize::MAX)
+    });
+
+    AppConfig {
+        settings,
+        tray,
+        providers,
+        themes,
+        notices,
+    }
+}
+
+pub fn save_settings(dir: &Path, settings: &Settings) -> Result<(), String> {
+    let value = serde_json::to_value(settings).map_err(|err| err.to_string())?;
+    if let Some(err) = schema_error(SETTINGS_SCHEMA, &value) {
+        return Err(format!("settings.json: {err}"));
+    }
+    fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    let text = serde_json::to_string_pretty(settings).map_err(|err| err.to_string())? + "\n";
+    let tmp = dir.join(".settings.json.tmp");
+    fs::write(&tmp, text).map_err(|err| err.to_string())?;
+    fs::rename(&tmp, dir.join("settings.json")).map_err(|err| err.to_string())?;
+    Ok(())
+}
+
+pub fn config_dir_from(windows_appdata: Option<&Path>, config_home: &Path, windows: bool) -> PathBuf {
+    if windows {
+        if let Some(appdata) = windows_appdata {
+            return appdata.join("AI Limits Desktop Counter");
+        }
+    }
+    config_home.join("ai-limits-desktop-counter")
+}
+
+pub fn user_config_dir() -> PathBuf {
+    if cfg!(windows) {
+        let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
+        return config_dir_from(appdata.as_deref(), Path::new("."), true);
+    }
+    let home = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
+    config_dir_from(None, &home, false)
+}
+
+pub fn export_embedded(dir: &Path) -> Result<(), String> {
+    let files = [
+        ("settings.json", EMBEDDED_SETTINGS),
+        ("tray.json", EMBEDDED_TRAY),
+        ("providers/claude-code.json", EMBEDDED_CLAUDE),
+        ("providers/codex.json", EMBEDDED_CODEX),
+        ("providers/antigravity.json", EMBEDDED_ANTIGRAVITY),
+        ("providers/grok.json", EMBEDDED_GROK),
+        ("themes/forest.json", EMBEDDED_FOREST),
+    ];
+    for (name, text) in files {
+        let path = dir.join(name);
+        if path.exists() {
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        }
+        fs::write(path, text).map_err(|err| err.to_string())?;
+    }
+    Ok(())
+}
+
+pub fn copy_missing(from: &Path, to: &Path) -> Result<Vec<String>, String> {
+    if !from.exists() {
+        return Ok(Vec::new());
+    }
+    let mut copied = Vec::new();
+    copy_tree(from, to, from, &mut copied)?;
+    Ok(copied)
+}
+
+fn copy_tree(from: &Path, to: &Path, root: &Path, copied: &mut Vec<String>) -> Result<(), String> {
+    for entry in fs::read_dir(from).map_err(|err| err.to_string())? {
+        let entry = entry.map_err(|err| err.to_string())?;
+        let path = entry.path();
+        let rel = path.strip_prefix(root).unwrap_or(&path);
+        let dest = to.join(rel);
+        if path.is_dir() {
+            copy_tree(&path, to, root, copied)?;
+            continue;
+        }
+        if dest.exists() {
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        }
+        fs::copy(&path, &dest).map_err(|err| err.to_string())?;
+        copied.push(rel.to_string_lossy().replace('\\', "/"));
+    }
+    Ok(())
+}
+
+pub fn dir_stamp(dir: &Path) -> u64 {
+    let mut stamp = 0u64;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                continue;
+            }
+            let modified = entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map(|duration| duration.as_millis() as u64)
+                .unwrap_or(0);
+            stamp = stamp.wrapping_add(modified).wrapping_add(path.as_os_str().len() as u64);
+        }
+    }
+    stamp
+}
+
+fn resolve_object(
+    name: &str,
+    default_path: &Path,
+    embedded: &str,
+    user_path: PathBuf,
+    schema: &str,
+    notices: &mut Vec<String>,
+) -> Value {
+    let mut base = read_json_value(default_path).unwrap_or_else(|| parse_embedded(name, embedded, notices));
+    strip_schema(&mut base);
+    if let Some(err) = schema_error(schema, &base) {
+        notices.push(format!("defaults/{name}: {err}"));
+        base = parse_embedded(name, embedded, notices);
+        strip_schema(&mut base);
+    }
+    if user_path.exists() {
+        match fs::read_to_string(&user_path) {
+            Ok(text) => match serde_json::from_str::<Value>(&text) {
+                Ok(user) => {
+                    let mut merged = base.clone();
+                    merge(&mut merged, &user);
+                    strip_schema(&mut merged);
+                    if let Some(err) = schema_error(schema, &merged) {
+                        notices.push(format!("{name}: {err}"));
+                    } else {
+                        base = merged;
+                    }
+                }
+                Err(err) => notices.push(format!("{name}: line {}: {err}", err.line())),
+            },
+            Err(err) => notices.push(format!("{name}: {err}")),
+        }
+    }
+    base
+}
+
+fn provider_values(defaults_dir: &Path, notices: &mut Vec<String>) -> Vec<Value> {
+    let embedded = [
+        ("claude-code.json", EMBEDDED_CLAUDE),
+        ("codex.json", EMBEDDED_CODEX),
+        ("antigravity.json", EMBEDDED_ANTIGRAVITY),
+        ("grok.json", EMBEDDED_GROK),
+    ];
+    let mut files: Vec<(String, String)> = embedded
+        .iter()
+        .map(|(name, text)| ((*name).to_string(), (*text).to_string()))
+        .collect();
+    read_dir_json(&defaults_dir.join("providers"), &mut files);
+    validate_named(files, PROVIDER_SCHEMA, "providers", notices)
+}
+
+fn theme_values(defaults_dir: &Path, notices: &mut Vec<String>) -> Vec<Value> {
+    let mut files = vec![("forest.json".to_string(), EMBEDDED_FOREST.to_string())];
+    read_dir_json(&defaults_dir.join("themes"), &mut files);
+    validate_named(files, THEME_SCHEMA, "themes", notices)
+}
+
+fn read_dir_json(dir: &Path, files: &mut Vec<(String, String)>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if let Some(slot) = files.iter_mut().find(|(existing, _)| existing == name) {
+            slot.1 = text;
+        } else {
+            files.push((name.to_string(), text));
+        }
+    }
+}
+
+fn validate_named(files: Vec<(String, String)>, schema: &str, folder: &str, notices: &mut Vec<String>) -> Vec<Value> {
+    let mut out = Vec::new();
+    for (name, text) in files {
+        match serde_json::from_str::<Value>(&text) {
+            Ok(mut value) => {
+                strip_schema(&mut value);
+                if let Some(err) = schema_error(schema, &value) {
+                    notices.push(format!("{folder}/{name}: {err}"));
+                } else {
+                    out.push(value);
+                }
+            }
+            Err(err) => notices.push(format!("{folder}/{name}: line {}: {err}", err.line())),
+        }
+    }
+    out
+}
+
+fn apply_user_providers(base: &mut Vec<Value>, dir: &Path, notices: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+    paths.sort();
+    for path in paths {
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("provider.json");
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(err) => {
+                notices.push(format!("providers/{name}: {err}"));
+                continue;
+            }
+        };
+        let mut value = match serde_json::from_str::<Value>(&text) {
+            Ok(value) => value,
+            Err(err) => {
+                notices.push(format!("providers/{name}: line {}: {err}", err.line()));
+                continue;
+            }
+        };
+        strip_schema(&mut value);
+        let id = value.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if let Some(existing) = base.iter_mut().find(|item| item.get("id").and_then(|v| v.as_str()) == Some(id.as_str())) {
+            let mut merged = (*existing).clone();
+            merge(&mut merged, &value);
+            strip_schema(&mut merged);
+            if let Some(err) = schema_error(PROVIDER_SCHEMA, &merged) {
+                notices.push(format!("providers/{name}: {err}"));
+            } else {
+                *existing = merged;
+            }
+        } else if let Some(err) = schema_error(PROVIDER_SCHEMA, &value) {
+            notices.push(format!("providers/{name}: {err}"));
+        } else {
+            base.push(value);
+        }
+    }
+}
+
+fn apply_user_themes(base: &mut Vec<Value>, dir: &Path, notices: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+    paths.sort();
+    for path in paths {
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("theme.json");
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(err) => {
+                notices.push(format!("themes/{name}: {err}"));
+                continue;
+            }
+        };
+        let mut value = match serde_json::from_str::<Value>(&text) {
+            Ok(value) => value,
+            Err(err) => {
+                notices.push(format!("themes/{name}: line {}: {err}", err.line()));
+                continue;
+            }
+        };
+        strip_schema(&mut value);
+        if let Some(err) = schema_error(THEME_SCHEMA, &value) {
+            notices.push(format!("themes/{name}: {err}"));
+            continue;
+        }
+        let id = value.get("id").and_then(|v| v.as_str()).unwrap_or("");
+        if base.iter().any(|item| item.get("id").and_then(|v| v.as_str()) == Some(id)) {
+            if let Some(existing) = base.iter_mut().find(|item| item.get("id").and_then(|v| v.as_str()) == Some(id)) {
+                *existing = value;
+            }
+        } else {
+            base.push(value);
+        }
+    }
+}
+
+fn deserialize_providers(values: Vec<Value>, notices: &mut Vec<String>) -> Vec<ProviderConfig> {
+    let mut out = Vec::new();
+    for value in values {
+        let name = value.get("id").and_then(|v| v.as_str()).unwrap_or("provider").to_string();
+        match serde_json::from_value::<ProviderConfig>(value) {
+            Ok(provider) => {
+                if !color_channels_ok(&provider.color) {
+                    notices.push(format!("providers/{name}.json: color channels must be 0-255"));
+                    continue;
+                }
+                if provider.reader == "command" && provider.map.is_none() {
+                    notices.push(format!(
+                        "providers/{}.json: command reader has no map, so it shows no data",
+                        provider.id
+                    ));
+                }
+                out.push(provider);
+            }
+            Err(err) => notices.push(format!("providers/{name}.json: {err}")),
+        }
+    }
+    out
+}
+
+fn deserialize_themes(values: Vec<Value>, notices: &mut Vec<String>) -> Vec<Theme> {
+    let mut out = Vec::new();
+    for value in values {
+        let id = value.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let name = value.get("name").and_then(|v| v.as_str()).unwrap_or(&id).to_string();
+        if !is_id(&id) {
+            notices.push(format!("themes/{id}.json: invalid id"));
+            continue;
+        }
+        if BUILTIN_THEMES.iter().any(|(builtin, _)| *builtin == id) {
+            notices.push(format!("themes/{id}.json: '{id}' is a built-in theme and was skipped"));
+            continue;
+        }
+        let mut tokens = Vec::new();
+        if let Some(map) = value.get("tokens").and_then(|v| v.as_object()) {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            for key in keys {
+                if THEME_TOKENS.contains(&key.as_str()) {
+                    if let Some(text) = map.get(key).and_then(|v| v.as_str()) {
+                        if token_value_ok(text) {
+                            tokens.push((key.clone(), text.to_string()));
+                        } else {
+                            notices.push(format!("themes/{id}.json: ignored token '{key}' with an unsupported value"));
+                        }
+                    }
+                } else {
+                    notices.push(format!("themes/{id}.json: ignored unknown token '{key}'"));
+                }
+            }
+        }
+        out.push(Theme { id, name, tokens });
+    }
+    out
+}
+
+fn token_value_ok(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 40
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '#' | ',' | '.' | '%' | ' ' | '-' | '(' | ')'))
+}
+
+fn color_channels_ok(color: &str) -> bool {
+    let parts: Vec<_> = color.split(',').map(|part| part.trim().parse::<u16>()).collect();
+    parts.len() == 3 && parts.iter().all(|part| part.as_ref().map(|n| *n <= 255).unwrap_or(false))
+}
+
+fn parse_embedded(name: &str, text: &str, notices: &mut Vec<String>) -> Value {
+    match serde_json::from_str(text) {
+        Ok(mut value) => {
+            strip_schema(&mut value);
+            value
+        }
+        Err(err) => {
+            notices.push(format!("embedded {name}: {err}"));
+            Value::Object(serde_json::Map::new())
+        }
+    }
+}
+
+fn read_json_value(path: &Path) -> Option<Value> {
+    let text = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn strip_schema(value: &mut Value) {
+    if let Some(map) = value.as_object_mut() {
+        map.remove("$schema");
+    }
+}
+
+fn merge(base: &mut Value, overlay: &Value) {
+    match (base, overlay) {
+        (Value::Object(base), Value::Object(overlay)) => {
+            for (key, value) in overlay {
+                if key == "$schema" {
+                    continue;
+                }
+                if let Some(slot) = base.get_mut(key) {
+                    if slot.is_object() && value.is_object() {
+                        merge(slot, value);
+                    } else {
+                        *slot = value.clone();
+                    }
+                } else {
+                    base.insert(key.clone(), value.clone());
+                }
+            }
+        }
+        (base, overlay) => *base = overlay.clone(),
+    }
+}
+
+fn schema_error(schema_text: &str, instance: &Value) -> Option<String> {
+    let schema: Value = serde_json::from_str(schema_text).ok()?;
+    let validator = jsonschema::draft7::new(&schema).ok()?;
+    let mut errors = validator.iter_errors(instance);
+    errors.next().map(|err| {
+        let path = err.instance_path.to_string();
+        if path.is_empty() {
+            err.to_string()
+        } else {
+            format!("{path}: {err}")
+        }
+    })
+}
+
+fn fallback_settings() -> Settings {
+    serde_json::from_str::<Value>(EMBEDDED_SETTINGS)
+        .ok()
+        .map(|mut value| {
+            strip_schema(&mut value);
+            value
+        })
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_else(hard_settings)
+}
+
+fn fallback_tray() -> TrayConfig {
+    serde_json::from_str::<Value>(EMBEDDED_TRAY)
+        .ok()
+        .map(|mut value| {
+            strip_schema(&mut value);
+            value
+        })
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or(TrayConfig {
+            left_click: "toggle-widget".into(),
+            items: Vec::new(),
+        })
+}
+
+fn hard_settings() -> Settings {
+    Settings {
+        window: WindowSettings {
+            always_on_top: true,
+            dock: "bottom-right".into(),
+            margin: 12,
+            lock_position: false,
+            scale: 1.0,
+            opacity: 0.92,
+            click_through: false,
+            show_header: true,
+        },
+        refresh: RefreshSettings {
+            enabled: true,
+            interval_minutes: 15,
+            on_start: true,
+            start_retries_minutes: vec![1, 3],
+        },
+        layout: "compact".into(),
+        theme: "reactor".into(),
+        motion: "full".into(),
+        low_threshold: 0.15,
+        start_with_windows: false,
+        providers: vec![
+            "claude-code".into(),
+            "codex".into(),
+            "antigravity".into(),
+            "grok".into(),
+        ],
+        bridge: BridgeSettings {
+            enabled: true,
+            ports: vec![7700, 7701],
+            prefer: "stable".into(),
+        },
+        demo: false,
+    }
+}
+
+pub fn repo_defaults_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/defaults")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH as EPOCH};
+
+    fn scratch() -> PathBuf {
+        let nanos = SystemTime::now().duration_since(EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("ailimits-cfg-{nanos}"));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn shipped_defaults_load_four_providers_and_the_bridge() {
+        let loaded = load_config(&repo_defaults_dir(), Path::new("/this/does/not/exist"));
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        assert_eq!(loaded.settings.bridge.ports, vec![7700, 7701]);
+        assert_eq!(loaded.settings.bridge.prefer, "stable");
+        assert!(!loaded.settings.demo);
+        assert_eq!(loaded.providers.len(), 4);
+        assert_eq!(loaded.providers[0].id, "claude-code");
+        assert!(loaded.themes.iter().any(|theme| theme.id == "forest"));
+        assert_eq!(loaded.tray.left_click, "toggle-widget");
+    }
+
+    #[test]
+    fn a_broken_user_file_is_skipped_and_the_default_stays() {
+        let dir = scratch();
+        fs::write(dir.join("settings.json"), "{ not json").unwrap();
+        fs::write(dir.join("tray.json"), r#"{"leftClick":"quit","items":[{"type":"action","label":"Nope","action":"explode"}]}"#).unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.iter().any(|note| note.starts_with("settings.json:")));
+        assert!(loaded.notices.iter().any(|note| note.starts_with("tray.json:")));
+        assert_eq!(loaded.settings.layout, "compact");
+        assert_eq!(loaded.tray.left_click, "toggle-widget");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_partial_user_file_fills_missing_keys_from_the_defaults() {
+        let dir = scratch();
+        fs::write(dir.join("settings.json"), r#"{"layout":"cards","window":{"opacity":0.5}}"#).unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        assert_eq!(loaded.settings.layout, "cards");
+        assert!((loaded.settings.window.opacity - 0.5).abs() < 0.001);
+        assert_eq!(loaded.settings.window.dock, "bottom-right");
+        assert_eq!(loaded.settings.refresh.interval_minutes, 15);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unknown_theme_token_is_ignored_with_a_notice() {
+        let dir = scratch();
+        fs::create_dir_all(dir.join("themes")).unwrap();
+        fs::write(
+            dir.join("themes/moss.json"),
+            r##"{"id":"moss","name":"Moss","tokens":{"bg-0":"#001100","glow":"#fff"}}"##,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.themes.iter().any(|theme| theme.id == "moss"));
+        let moss = loaded.themes.iter().find(|theme| theme.id == "moss").unwrap();
+        assert_eq!(moss.tokens, vec![("bg-0".into(), "#001100".into())]);
+        assert!(loaded.notices.iter().any(|note| note.contains("unknown token 'glow'")));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_user_provider_can_override_a_color() {
+        let dir = scratch();
+        fs::create_dir_all(dir.join("providers")).unwrap();
+        fs::write(
+            dir.join("providers/claude-code.json"),
+            r#"{"id":"claude-code","name":"Anthropic","tile":"AN","color":"1, 2, 3","reader":"builtin:claude-code"}"#,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        let claude = loaded.providers.iter().find(|p| p.id == "claude-code").unwrap();
+        assert_eq!(claude.color, "1, 2, 3");
+        assert_eq!(claude.reader, "builtin:claude-code");
+        assert_eq!(loaded.providers.len(), 4);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_settings_round_trips() {
+        let dir = scratch();
+        let loaded = load_config(&repo_defaults_dir(), Path::new("/this/does/not/exist"));
+        let mut settings = loaded.settings;
+        settings.demo = true;
+        save_settings(&dir, &settings).unwrap();
+        let again = load_config(&repo_defaults_dir(), &dir);
+        assert!(again.settings.demo);
+        assert!(again.notices.is_empty(), "{:?}", again.notices);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copy_missing_does_not_overwrite() {
+        let from = scratch();
+        let to = scratch();
+        fs::write(from.join("settings.json"), "{}\n").unwrap();
+        fs::create_dir_all(to.join("providers")).unwrap();
+        fs::write(to.join("settings.json"), "keep\n").unwrap();
+        let copied = copy_missing(&from, &to).unwrap();
+        assert!(copied.iter().any(|name| name == "settings.json") == false);
+        assert_eq!(fs::read_to_string(to.join("settings.json")).unwrap(), "keep\n");
+        let _ = fs::remove_dir_all(&from);
+        let _ = fs::remove_dir_all(&to);
+    }
+
+    #[test]
+    fn windows_config_dir_uses_the_app_folder_name() {
+        let dir = config_dir_from(Some(Path::new(r"C:\Users\me\AppData\Roaming")), Path::new("/tmp/config"), true);
+        assert!(dir.ends_with("AI Limits Desktop Counter"));
+        let linux = config_dir_from(None, Path::new("/tmp/config"), false);
+        assert!(linux.ends_with("ai-limits-desktop-counter"));
+    }
+
+    #[test]
+    fn dir_stamp_changes_when_a_file_changes() {
+        let dir = scratch();
+        fs::write(dir.join("settings.json"), "{}\n").unwrap();
+        let first = dir_stamp(&dir);
+        fs::write(dir.join("extra.json"), "{}\n").unwrap();
+        let second = dir_stamp(&dir);
+        assert_ne!(first, second);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

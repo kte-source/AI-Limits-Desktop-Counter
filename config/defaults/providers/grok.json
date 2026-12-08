@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../schemas/provider.schema.json",
+  "id": "grok",
+  "name": "xAI",
+  "tile": "XA",
+  "color": "245, 166, 35",
+  "reader": "builtin:grok",
+  "command": { "program": "grok", "paths": [], "env": {} },
+  "timeoutSeconds": 30
+}

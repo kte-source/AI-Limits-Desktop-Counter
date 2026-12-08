@@ -1,0 +1,389 @@
+//! Shared shapes for settings, providers and the snapshot the widget draws.
+
+use serde::{Deserialize, Serialize};
+
+pub const BUILTIN_READERS: &[&str] = &[
+    "builtin:claude-code",
+    "builtin:codex",
+    "builtin:antigravity",
+    "builtin:grok",
+];
+
+pub const TRAY_ACTIONS: &[&str] = &[
+    "toggle-widget",
+    "refresh-all",
+    "open-settings",
+    "open-config-folder",
+    "reload-config",
+    "open-log",
+    "quit",
+];
+
+pub const LAYOUTS: &[&str] = &["compact", "cards", "minimal"];
+pub const MOTIONS: &[&str] = &["full", "calm", "off"];
+pub const DOCKS: &[&str] = &["top-left", "top-right", "bottom-left", "bottom-right", "free"];
+pub const BRIDGE_PREFER: &[&str] = &["stable", "testing", "any"];
+
+pub const BUILTIN_THEMES: &[(&str, &str)] = &[
+    ("reactor", "Reactor"),
+    ("amber", "Amber"),
+    ("aurora", "Aurora"),
+    ("crimson", "Crimson"),
+    ("graphite", "Graphite"),
+];
+
+pub const THEME_TOKENS: &[&str] = &[
+    "bg-0",
+    "bg-1",
+    "panel-rgb",
+    "accent-rgb",
+    "accent-3-rgb",
+    "text-1",
+    "text-2",
+    "text-3",
+];
+
+pub fn is_known_action(action: &str) -> bool {
+    if TRAY_ACTIONS.contains(&action) {
+        return true;
+    }
+    match action.strip_prefix("refresh:") {
+        Some(id) if is_id(id) => true,
+        _ => false,
+    }
+}
+
+pub fn is_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit() => {}
+        _ => return false,
+    }
+    id.len() <= 41
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WindowSettings {
+    pub always_on_top: bool,
+    pub dock: String,
+    pub margin: i32,
+    pub lock_position: bool,
+    pub scale: f64,
+    pub opacity: f64,
+    pub click_through: bool,
+    pub show_header: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RefreshSettings {
+    pub enabled: bool,
+    pub interval_minutes: u32,
+    pub on_start: bool,
+    pub start_retries_minutes: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BridgeSettings {
+    pub enabled: bool,
+    pub ports: Vec<u16>,
+    pub prefer: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Settings {
+    pub window: WindowSettings,
+    pub refresh: RefreshSettings,
+    pub layout: String,
+    pub theme: String,
+    pub motion: String,
+    pub low_threshold: f64,
+    pub start_with_windows: bool,
+    pub providers: Vec<String>,
+    pub bridge: BridgeSettings,
+    pub demo: bool,
+}
+
+impl Settings {
+    pub fn get_bool(&self, path: &str) -> Option<bool> {
+        Some(match path {
+            "window.alwaysOnTop" => self.window.always_on_top,
+            "window.lockPosition" => self.window.lock_position,
+            "window.clickThrough" => self.window.click_through,
+            "window.showHeader" => self.window.show_header,
+            "refresh.enabled" => self.refresh.enabled,
+            "refresh.onStart" => self.refresh.on_start,
+            "startWithWindows" => self.start_with_windows,
+            "bridge.enabled" => self.bridge.enabled,
+            "demo" => self.demo,
+            _ => return None,
+        })
+    }
+
+    pub fn set_bool(&mut self, path: &str, value: bool) -> bool {
+        match path {
+            "window.alwaysOnTop" => self.window.always_on_top = value,
+            "window.lockPosition" => self.window.lock_position = value,
+            "window.clickThrough" => self.window.click_through = value,
+            "window.showHeader" => self.window.show_header = value,
+            "refresh.enabled" => self.refresh.enabled = value,
+            "refresh.onStart" => self.refresh.on_start = value,
+            "startWithWindows" => self.start_with_windows = value,
+            "bridge.enabled" => self.bridge.enabled = value,
+            "demo" => self.demo = value,
+            _ => return false,
+        }
+        true
+    }
+
+    pub fn get_choice(&self, path: &str) -> Option<String> {
+        Some(match path {
+            "window.dock" => self.window.dock.clone(),
+            "layout" => self.layout.clone(),
+            "theme" => self.theme.clone(),
+            "motion" => self.motion.clone(),
+            "bridge.prefer" => self.bridge.prefer.clone(),
+            _ => return None,
+        })
+    }
+
+    pub fn set_choice(&mut self, path: &str, value: &str) -> bool {
+        let ok = match path {
+            "window.dock" => DOCKS.contains(&value),
+            "layout" => LAYOUTS.contains(&value),
+            "motion" => MOTIONS.contains(&value),
+            "bridge.prefer" => BRIDGE_PREFER.contains(&value),
+            "theme" => is_id(value),
+            _ => return false,
+        };
+        if !ok {
+            return false;
+        }
+        match path {
+            "window.dock" => self.window.dock = value.to_string(),
+            "layout" => self.layout = value.to_string(),
+            "motion" => self.motion = value.to_string(),
+            "bridge.prefer" => self.bridge.prefer = value.to_string(),
+            "theme" => self.theme = value.to_string(),
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CommandConfig {
+    pub program: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub env: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderConfig {
+    pub id: String,
+    pub name: String,
+    pub tile: String,
+    pub color: String,
+    pub reader: String,
+    #[serde(default)]
+    pub command: Option<CommandConfig>,
+    #[serde(default = "default_timeout")]
+    pub timeout_seconds: u64,
+    #[serde(default)]
+    pub links: serde_json::Map<String, serde_json::Value>,
+    #[serde(default)]
+    pub map: Option<serde_json::Value>,
+}
+
+fn default_timeout() -> u64 {
+    30
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum TrayItem {
+    Action { label: String, action: String },
+    Separator,
+    Toggle { label: String, setting: String },
+    Choice {
+        label: String,
+        setting: String,
+        options: Vec<String>,
+    },
+    Submenu { label: String, items: Vec<TrayItem> },
+    Open { label: String, target: String },
+    Command {
+        label: String,
+        command: String,
+        #[serde(default)]
+        args: Vec<String>,
+        #[serde(default)]
+        cwd: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrayConfig {
+    pub left_click: String,
+    pub items: Vec<TrayItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Theme {
+    pub id: String,
+    pub name: String,
+    pub tokens: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowReading {
+    pub id: String,
+    pub label: String,
+    pub used: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MoneyReading {
+    pub id: String,
+    pub label: String,
+    pub currency: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spent: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub balance: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Issue {
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderSnapshot {
+    pub id: String,
+    pub name: String,
+    pub tile: String,
+    pub color: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+    #[serde(default)]
+    pub windows: Vec<WindowReading>,
+    #[serde(default)]
+    pub money: Vec<MoneyReading>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<Issue>,
+    #[serde(default)]
+    pub stale: bool,
+    #[serde(default = "installed_by_default")]
+    pub installed: bool,
+}
+
+fn installed_by_default() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeInfo {
+    pub connected: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    #[serde(default)]
+    pub others: Vec<String>,
+    pub read_only: bool,
+}
+
+impl BridgeInfo {
+    pub fn disconnected() -> Self {
+        Self {
+            connected: false,
+            instance: None,
+            label: None,
+            port: None,
+            others: Vec::new(),
+            read_only: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogEntry {
+    pub id: String,
+    pub name: String,
+    pub tile: String,
+    pub installed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub providers: Vec<ProviderSnapshot>,
+    pub catalog: Vec<CatalogEntry>,
+    pub notices: Vec<String>,
+    pub settings: Settings,
+    pub themes: Vec<Theme>,
+    pub bridge: BridgeInfo,
+    pub version_label: String,
+    pub demo: bool,
+    pub as_of: String,
+    /// `demo`, `bridge` or `none`.
+    pub source: String,
+}
+
+/// Drop anything that must never reach the log or the UI.
+pub fn redact(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    let key = "x-aos-token";
+    loop {
+        let lower = rest.to_ascii_lowercase();
+        let Some(at) = lower.find(key) else {
+            out.push_str(rest);
+            break;
+        };
+        out.push_str(&rest[..at + key.len()]);
+        let after = &rest[at + key.len()..];
+        let trimmed = after.trim_start_matches([':', ' ', '=']);
+        let skipped = after.len() - trimmed.len();
+        out.push_str(&rest[at + key.len()..at + key.len() + skipped]);
+        let end = trimmed
+            .find(|c: char| c == '\n' || c == '\r' || c == ',' || c == ' ' || c == '"' || c == '}')
+            .unwrap_or(trimmed.len());
+        out.push_str("redacted");
+        rest = &trimmed[end..];
+    }
+    out
+}

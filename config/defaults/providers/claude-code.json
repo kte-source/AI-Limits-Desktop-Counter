@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../schemas/provider.schema.json",
+  "id": "claude-code",
+  "name": "Anthropic",
+  "tile": "AN",
+  "color": "217, 89, 38",
+  "reader": "builtin:claude-code",
+  "command": {
+    "program": "claude",
+    "paths": ["%USERPROFILE%\\.local\\bin\\claude.exe"],
+    "env": {}
+  },
+  "timeoutSeconds": 45,
+  "links": { "usage": "https://claude.ai/settings/usage" }
+}

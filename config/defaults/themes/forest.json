@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../schemas/theme.schema.json",
+  "id": "forest",
+  "name": "Forest",
+  "tokens": {
+    "bg-0": "#040805",
+    "bg-1": "#0a120c",
+    "panel-rgb": "12, 24, 16",
+    "accent-rgb": "90, 220, 140",
+    "accent-3-rgb": "150, 200, 255",
+    "text-1": "#e8f5ec",
+    "text-2": "#a3c6ad",
+    "text-3": "#718a78"
+  }
+}

@@ -27,3 +27,7 @@ dist/
 target/
 .DS_Store
 Thumbs.db
+src-tauri/gen/
+playwright-report/
+test-results/
+blob-report/

@@ -1,0 +1,53 @@
+{
+  "asOf": "2026-01-01T10:00:00Z",
+  "providers": [
+    {
+      "id": "claude-code",
+      "name": "Anthropic",
+      "tile": "AN",
+      "color": "217, 89, 38",
+      "plan": "Max",
+      "updatedAt": "2026-01-01T09:40:00Z",
+      "windows": [
+        { "id": "five_hour", "label": "5 h window", "used": 0.62, "resetsAt": "2026-01-01T12:14:00Z" }
+      ],
+      "money": [],
+      "issue": { "code": "timeout" },
+      "stale": true,
+      "installed": true
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI",
+      "tile": "OA",
+      "color": "25, 158, 112",
+      "windows": [],
+      "money": [],
+      "issue": { "code": "not-logged-in" },
+      "stale": false,
+      "installed": true
+    },
+    {
+      "id": "antigravity",
+      "name": "Google",
+      "tile": "GO",
+      "color": "57, 135, 229",
+      "windows": [],
+      "money": [],
+      "issue": { "code": "no-subscription" },
+      "stale": false,
+      "installed": true
+    },
+    {
+      "id": "grok",
+      "name": "xAI",
+      "tile": "XA",
+      "color": "245, 166, 35",
+      "windows": [],
+      "money": [],
+      "issue": { "code": "message", "detail": "exit 1: usage failed" },
+      "stale": false,
+      "installed": true
+    }
+  ]
+}

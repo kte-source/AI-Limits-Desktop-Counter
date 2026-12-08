@@ -1,0 +1,25 @@
+{
+  "asOf": "2026-01-01T10:00:00Z",
+  "providers": [
+    {
+      "id": "claude-code",
+      "name": "Anthropic",
+      "tile": "AN",
+      "color": "217, 89, 38",
+      "windows": [],
+      "money": [],
+      "stale": false,
+      "installed": true
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI",
+      "tile": "OA",
+      "color": "25, 158, 112",
+      "windows": [],
+      "money": [],
+      "stale": false,
+      "installed": true
+    }
+  ]
+}
