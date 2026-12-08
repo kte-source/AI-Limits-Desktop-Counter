@@ -25,6 +25,24 @@ tray and settings exist. Live numbers come from a local AgenticOS when one is op
    run it again), downloads the dependencies and builds the widget.
 3. Double-click `Start.cmd` to run the widget.
 
+## Update (Windows)
+
+Updating needs [Git for Windows](https://git-scm.com) (`winget install -e --id Git.Git`).
+
+- `Update-Stable.cmd` fetches the newest `main` from GitHub and rebuilds the widget.
+- `Update-Dev.cmd` does the same with `dev` (the integration branch, once it exists).
+- `Update-Test-Branch.cmd` lists the repository's branches (main and dev first; branches
+  already merged into them are hidden) and switches this folder to the one you pick, so
+  you can try a task branch before it is merged. Run `Update-Stable.cmd` to go back.
+
+The console prints the change, for example `build-261208.3 -> build-261208.4`, or says the
+folder is already at that build. A running widget is closed for the build and started again.
+A folder unpacked from a ZIP becomes a git clone on the first update. If you changed files
+that belong to the repository, they are saved with `git stash` first (`git stash list`,
+`git stash pop`); your settings live in the app data folder and are never touched. The
+console shows a short reason when something fails; the full log is `update.log`, the build
+output `build.log`.
+
 ## Develop
 
 ```bash

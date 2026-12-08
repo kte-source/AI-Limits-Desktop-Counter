@@ -105,3 +105,18 @@ sets `html[data-view="settings"]` to the theme's `--bg-0` with `color-scheme: da
 native checkboxes, sliders and selects in the theme's accent), and the Rust window builder
 gives it a dark background color so it does not flash white while loading. `npm run shots`
 checks the settings page with the browser background switched off.
+
+## 2026-12-08: Updates are double-click files that pull a branch and rebuild
+
+Same names and behavior as AgenticOS and RPG-Narrator: `Update-Stable.cmd` (main),
+`Update-Dev.cmd` (dev), `Update-Test-Branch.cmd` (any branch, merged ones hidden), and the
+console prints `build-X -> build-Y`. Unlike those projects there are no separate stable and
+testing installs: the widget is built in its own folder, so all three switch that one
+folder. The logic is a Node script (`scripts/update.mjs`), since Node is already required to
+build and the script can be tested with real git repositories on Linux and in Windows CI.
+Edits to tracked files are put aside with `git stash` rather than refused or thrown away. A
+folder unpacked from a ZIP is turned into a clone in place, with the object format read from
+the remote (the repository uses SHA-256). The `.cmd` files run the script as their last
+single line, because a checkout may rewrite a batch file while `cmd` is reading it. Source
+and build are separate steps so a later switch to prebuilt release downloads replaces only
+those.
