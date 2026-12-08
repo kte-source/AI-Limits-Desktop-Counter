@@ -140,14 +140,19 @@ pub fn probe_port(port: u16) -> Option<Instance> {
     })
 }
 
+/// Probes all ports at the same time, so a closed port (which can take its full timeout on
+/// Windows) does not add up. Results keep the order of `ports`.
 pub fn probe(ports: &[u16]) -> Vec<Instance> {
-    let mut found = Vec::new();
-    for port in ports {
-        if let Some(instance) = probe_port(*port) {
-            found.push(instance);
-        }
-    }
-    found
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = ports
+            .iter()
+            .map(|port| scope.spawn(move || probe_port(*port)))
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|handle| handle.join().ok().flatten())
+            .collect()
+    })
 }
 
 pub fn read_limits(instance: &Instance) -> Result<(Value, Value), BridgeError> {

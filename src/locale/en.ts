@@ -26,6 +26,7 @@ export const en = {
   failed: "refresh failed",
   loading: "Loading…",
   loadFailed: "The widget could not load.",
+  noAnswer: (seconds: number) => `The app did not answer within ${seconds} s. See log.txt in the config folder.`,
   noneVisible: "Nothing to show yet.",
   settingsTitle: "Settings",
   preview: "Preview",

@@ -55,7 +55,6 @@ struct Host {
     tray_command: Mutex<HashMap<String, CommandLaunch>>,
     expected_pos: Mutex<Option<(i32, i32)>>,
     window_ready: std::sync::atomic::AtomicBool,
-    probed: std::sync::atomic::AtomicBool,
 }
 
 enum Refresh {
@@ -145,10 +144,11 @@ impl Host {
     fn sync(self: &Host, refresh: Refresh) -> Snapshot {
         let _io = lock(&self.io);
         let ports = {
-            let model = lock(&self.model);
-            let stamp = dir_stamp(&self.user);
-            if stamp != model.stamp {
-                drop(model);
+            // Read the stamp and release the lock before reloading or locking again:
+            // `std::sync::Mutex` is not reentrant, and holding the first guard here
+            // deadlocked the app on its first check (the window stayed on "Loading").
+            let known = lock(&self.model).stamp;
+            if dir_stamp(&self.user) != known {
                 self.reload_from_disk();
             }
             let model = lock(&self.model);
@@ -222,7 +222,6 @@ impl Host {
             }
             model.bridge_notice = refresh_errors.into_iter().next();
         }
-        self.probed.store(true, std::sync::atomic::Ordering::Relaxed);
         self.assemble()
     }
 
@@ -259,13 +258,12 @@ fn publish(app: &AppHandle, snapshot: Snapshot, apply: bool) {
     });
 }
 
+/// Answers at once from what is in memory. The background thread probes AgenticOS and
+/// pushes a `snapshot` event when it is done, so a slow or blocked local port never keeps
+/// the window on "Loading".
 #[tauri::command(async)]
 fn snapshot(host: State<std::sync::Arc<Host>>) -> Snapshot {
-    if host.probed.load(std::sync::atomic::Ordering::Relaxed) {
-        host.assemble()
-    } else {
-        host.sync(Refresh::None)
-    }
+    host.assemble()
 }
 
 #[tauri::command(async)]
@@ -826,7 +824,6 @@ pub fn run() {
                 tray_command: Mutex::new(HashMap::new()),
                 expected_pos: Mutex::new(None),
                 window_ready: std::sync::atomic::AtomicBool::new(false),
-                probed: std::sync::atomic::AtomicBool::new(false),
             });
             app.manage(host.clone());
             if let Err(err) = rebuild_tray(app.handle(), &host) {
@@ -835,10 +832,22 @@ pub fn run() {
             }
             apply_window(app.handle(), &host);
             let app_handle = app.handle().clone();
-            std::thread::spawn(move || loop {
-                let snapshot = host.sync(Refresh::None);
-                emit(&app_handle, &snapshot);
-                std::thread::sleep(Duration::from_secs(15));
+            log_line(&user, &format!("started, build {}", lock(&host.model).version));
+            std::thread::spawn(move || {
+                let mut first = true;
+                loop {
+                    let started = std::time::Instant::now();
+                    let snapshot = host.sync(Refresh::None);
+                    if first {
+                        log_line(
+                            &host.user,
+                            &format!("first AgenticOS check took {} ms", started.elapsed().as_millis()),
+                        );
+                        first = false;
+                    }
+                    emit(&app_handle, &snapshot);
+                    std::thread::sleep(Duration::from_secs(15));
+                }
             });
             Ok(())
         })

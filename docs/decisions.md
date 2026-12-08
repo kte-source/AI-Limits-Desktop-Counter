@@ -86,3 +86,12 @@ prerequisites through winget (after asking), installs dependencies and builds th
 without the installer bundle; `Start.cmd` runs the built executable. The NSIS installer
 (stage 3) will replace this for people who do not build from source. Stage 1 shipped
 only `npm` commands, which is why no setup existed before.
+
+## 2026-12-08: The widget never waits silently for its backend
+
+After a deadlock kept the window on "Loading…" with no hint, the first `snapshot` call
+answers at once from memory and the AgenticOS probe runs only in the background thread,
+which pushes a `snapshot` event when done. If the first answer does not come within 10 s,
+the window says so and the full error goes to the console; `log.txt` records the start
+and how long the first check took. Locks on the shared model are never held across a call
+that may lock it again.

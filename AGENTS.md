@@ -115,6 +115,18 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- 2026-12-08, `claude/project-thread-jr9enk`: the owner reported the widget stays on
+  "Loading…" and starting is slow. Cause found and reproduced on Linux (Xvfb + gdb): the
+  background check in `Host::sync` locked `model` twice when the config had not changed,
+  so it deadlocked on its first run and every `snapshot` call waited forever. Fixed; the
+  first `snapshot` call now answers from memory without waiting for the AgenticOS probe,
+  the two ports are probed in parallel, the window shows a visible error if the backend
+  does not answer within 10 s (full error in the console), and `log.txt` records the start
+  and how long the first check took. `Setup.cmd` now shows the build progress live and
+  writes it to `build.log`. The version test no longer pins a build number. Checked here:
+  `cargo test --workspace`, typecheck, build, the real app under Xvfb (log shows the first
+  check finishing) and a Playwright shot of the timeout message. **Untested on Windows**,
+  including the new `Setup.cmd` build step (PowerShell `Tee-Object`).
 - 2026-12-08, `claude/setup-fix`: the owner reported `Setup.cmd` "does nothing". Cause not
   known (no output was seen). Rewritten without parenthesised blocks (the `%ProgramFiles(x86)%`
   path is a known `cmd` pitfall), prints `[ok]` / `[missing]` for each check, writes
