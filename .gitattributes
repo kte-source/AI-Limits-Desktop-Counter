@@ -1,0 +1,7 @@
+# Windows scripts must have CRLF line endings, also in the ZIP archive from GitHub.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.ico binary
+*.icns binary

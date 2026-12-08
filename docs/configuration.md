@@ -1,0 +1,172 @@
+# Configuration and modding
+
+Everything a user may want to change is a plain JSON file, so people can adapt the widget
+and add features without rebuilding it. This document is the contract the app implements
+in stages 1 and 2.
+
+## Where the files live
+
+- **Defaults** ship in the repo under `config/defaults/` and inside the app bundle. They
+  are never edited at run time.
+- **User files** live in the app's config folder (`%APPDATA%\AI Limits Desktop Counter\`
+  on Windows). On first start the app copies the defaults there. A user file overrides the
+  default with the same name; a missing key falls back to the default.
+- The tray menu has **Open config folder** and **Reload config**. The app also watches the
+  folder and reloads on change.
+- **JSON Schemas** for every file ship in the repo under `schemas/` and are referenced by
+  `"$schema"`, so editors autocomplete and validate.
+- A file that does not parse or fails the schema is skipped: the widget shows a short
+  notice ("tray.json: line 12, unknown action 'foo'"), the log has the full error, and the
+  defaults stay in effect. The app never crashes on a user file.
+
+```
+config/
+  settings.json        general settings
+  tray.json            tray menu
+  providers/*.json     one file per provider (built-in or custom)
+  themes/*.json        extra themes
+  layouts/*.json       extra widget layouts (stage 3)
+```
+
+## settings.json
+
+```json
+{
+  "$schema": "../schemas/settings.schema.json",
+  "window": {
+    "alwaysOnTop": true,
+    "dock": "bottom-right",
+    "margin": 12,
+    "lockPosition": false,
+    "scale": 1.0,
+    "opacity": 0.9,
+    "clickThrough": false,
+    "showHeader": true
+  },
+  "refresh": { "enabled": true, "intervalMinutes": 15, "onStart": true, "startRetriesMinutes": [1, 3] },
+  "layout": "compact",
+  "theme": "reactor",
+  "motion": "full",
+  "lowThreshold": 0.15,
+  "startWithWindows": false,
+  "providers": ["claude-code", "codex", "antigravity", "grok"]
+}
+```
+
+- `dock`: `top-left`, `top-right`, `bottom-left`, `bottom-right` or `free`. A docked
+  window snaps to that corner of the current monitor's work area (above the taskbar) and
+  stays there when the resolution changes; dragging it switches to `free`, and the window
+  position and size are remembered per monitor.
+- `intervalMinutes`: 1–1440. The settings window offers 5/10/15/30/60/120 or a custom value.
+- `providers`: order and visibility of the providers in the widget. A provider that is not
+  installed is hidden with a one-line note in settings.
+
+## tray.json
+
+The tray menu is data. Items are shown in order.
+
+```json
+{
+  "$schema": "../schemas/tray.schema.json",
+  "leftClick": "toggle-widget",
+  "items": [
+    { "type": "action", "label": "Show / hide widget", "action": "toggle-widget" },
+    { "type": "action", "label": "Refresh now", "action": "refresh-all" },
+    { "type": "separator" },
+    { "type": "toggle", "label": "Always on top", "setting": "window.alwaysOnTop" },
+    { "type": "toggle", "label": "Lock position", "setting": "window.lockPosition" },
+    { "type": "choice", "label": "Dock", "setting": "window.dock",
+      "options": ["top-left", "top-right", "bottom-left", "bottom-right", "free"] },
+    { "type": "choice", "label": "Layout", "setting": "layout", "options": ["compact", "cards", "minimal"] },
+    { "type": "separator" },
+    { "type": "action", "label": "Settings…", "action": "open-settings" },
+    { "type": "action", "label": "Open config folder", "action": "open-config-folder" },
+    { "type": "action", "label": "Reload config", "action": "reload-config" },
+    { "type": "separator" },
+    { "type": "open", "label": "Claude usage page", "target": "https://claude.ai/settings/usage" },
+    { "type": "action", "label": "Quit", "action": "quit" }
+  ]
+}
+```
+
+Item types:
+
+| type | fields | does |
+|---|---|---|
+| `action` | `action` | a built-in action: `toggle-widget`, `refresh-all`, `refresh:<provider>`, `open-settings`, `open-config-folder`, `reload-config`, `open-log`, `quit` |
+| `toggle` | `setting` | flips a boolean in `settings.json` and shows a check mark |
+| `choice` | `setting`, `options` | a submenu with radio items for one setting |
+| `submenu` | `items` | nested items |
+| `open` | `target` | opens a URL or a file/folder with the system handler |
+| `command` | `command`, `args`, `cwd` | runs a program hidden; its exit code and first error line show as a tray notification |
+| `separator` | | a line |
+
+`label` is plain English text; a mod may write its own language. A `command` item runs
+exactly what its author wrote; the app never downloads or installs anything.
+
+## providers/*.json
+
+One file per provider. Built-in providers point at a Rust reader; anyone can add a
+provider with the generic `command` reader and a JSON mapping.
+
+```json
+{
+  "$schema": "../../schemas/provider.schema.json",
+  "id": "claude-code",
+  "name": "Anthropic",
+  "tile": "AN",
+  "color": "217, 89, 38",
+  "reader": "builtin:claude-code",
+  "command": { "program": "claude", "paths": ["%USERPROFILE%\\.local\\bin\\claude.exe"], "env": {} },
+  "timeoutSeconds": 45,
+  "links": { "usage": "https://claude.ai/settings/usage" }
+}
+```
+
+A custom provider (the generic reader runs the command, parses stdout as JSON and maps
+fields with JSON Pointers):
+
+```json
+{
+  "id": "my-provider",
+  "name": "My Provider",
+  "tile": "MP",
+  "color": "120, 200, 90",
+  "reader": "command",
+  "command": { "program": "my-cli", "args": ["usage", "--json"] },
+  "timeoutSeconds": 20,
+  "map": {
+    "plan": "/plan",
+    "windows": [
+      { "id": "daily", "label": "Day", "usedPercent": "/daily/used_pct", "resetsAt": "/daily/reset_epoch", "resetsAtUnit": "s" }
+    ],
+    "money": [
+      { "id": "credits", "label": "Credits", "currency": "USD", "balance": "/credits/remaining" }
+    ]
+  }
+}
+```
+
+- `usedPercent` (0–100), `usedFraction` (0–1) or `remainingFraction` (0–1): one of them.
+- `resetsAt`: ISO string or epoch (`resetsAtUnit`: `s` or `ms`).
+- `money`: `spent` + `limit`, or `balance`, plus `currency`.
+- `env` sets environment variables for the CLI (e.g. a non-default `CODEX_HOME`).
+- A provider file with the id of a built-in provider overrides its fields (e.g. color or
+  timeout) without replacing the reader.
+
+## themes/*.json
+
+```json
+{ "id": "forest", "name": "Forest",
+  "tokens": { "bg-0": "#040805", "panel-rgb": "12, 24, 16", "accent-rgb": "90, 220, 140",
+              "accent-3-rgb": "150, 200, 255", "text-1": "#e8f5ec", "text-2": "#a3c6ad", "text-3": "#718a78" } }
+```
+
+Only the token names listed in `docs/design.md` are accepted; anything else is ignored with
+a notice. Status colors cannot be overridden.
+
+## Adding a feature that needs code
+
+Readers and tray actions are registered in one table each in the Rust backend
+(`readers::REGISTRY`, `tray::ACTIONS`). A new built-in reader or action is one module plus
+one line in that table, with tests using invented fixtures. Document it here.

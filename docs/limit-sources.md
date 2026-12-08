@@ -1,0 +1,127 @@
+# Limit sources
+
+How the built-in providers read "what is left". Everything goes through the official CLI
+the user is already logged into; we never open a CLI's token or credential files (rule 3).
+All examples use **invented values**.
+
+These readers already exist in the owner's AgenticOS (plain Node). Stage 2 ports their
+logic to Rust. The "confirmed" notes say what AgenticOS saw on Windows.
+
+Common rules for every reader:
+
+- Start the process hidden (`CREATE_NO_WINDOW`), `shell: false`, with a timeout (Claude
+  and Antigravity 45 s, Codex 20 s, Grok 30 s). On Windows, `.cmd` shims from npm need to be
+  run through `cmd.exe /d /s /c` with correct quoting.
+- Find the program by scanning `PATH` and `PATHEXT` in-process, plus the extra paths from
+  the provider config. Do not spawn `where` (it can flash a console window).
+- On failure keep the last good values, show a short reason on the provider row
+  (`not installed`, `not logged in`, `no subscription`, `timeout`, `exit 1: <first stderr
+  line>`), and write the full stdout/stderr to the log.
+- The first read after app start can fail because the network or the CLI is not ready:
+  retry after 1 and 3 minutes, then follow the normal interval.
+
+Normalized result (what every reader, built-in or configured, returns):
+
+```json
+{
+  "provider": "claude-code",
+  "plan": "Max",
+  "updatedAt": "2026-01-01T10:00:00Z",
+  "windows": [
+    { "id": "five_hour", "label": "5 h window", "used": 0.62, "resetsAt": "2026-01-01T12:14:00Z" },
+    { "id": "seven_day", "label": "Week", "used": 0.41, "resetsAt": "2026-01-04T16:00:00Z" }
+  ],
+  "money": [
+    { "id": "extra", "label": "Extra usage", "currency": "USD", "spent": 7.6, "limit": 20, "balance": null, "resetsAt": "2026-02-01T00:00:00Z" }
+  ]
+}
+```
+
+`used` is a fraction 0–1. `money` is optional and appears only when the source reports
+it: `spent` + `limit` for a spend cap, `balance` for prepaid credits. Never estimate money
+from tokens.
+
+## Claude Code
+
+`claude -p /usage --output-format json --setting-sources project,local --no-session-persistence`
+
+Answers locally, no model turn (`num_turns: 0`). Confirmed on Windows:
+
+```json
+{ "type": "result", "num_turns": 0, "local_command": "usage",
+  "result": "You are currently using your subscription to power your Claude Code usage\n\nCurrent session: 26% used · resets Jan 1, 3:20am (Europe/Warsaw)\nCurrent week (all models): 80% used · resets Jan 3, 10am (Europe/Warsaw)" }
+```
+
+- Lines match `^(.+?): (\d+(\.\d+)?)% used( · resets (.*))?$`. "Current session" is the
+  5-hour window, "Current week (all models)" the weekly one; "Current week (<family>)"
+  is an extra weekly window labeled with that family.
+- The reset text is a wall-clock time in the named time zone; convert it with that zone,
+  rolling over to next year when needed.
+- Without a Pro/Max login the same command prints a cost summary ("Estimated cost: …"):
+  report `no subscription`, do not retry.
+- **Money (unverified):** the status line data that Claude Code passes to a `statusLine`
+  script documents an optional `rate_limits.spend_limit`. Whether `/usage` prints extra
+  usage or spend as text is unknown. Stage 2: capture an anonymized `/usage` output from an
+  account with extra usage enabled and parse it if present.
+
+## Codex
+
+`codex app-server`, JSON-RPC over stdio (one JSON object per line):
+
+1. send `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai-limits-desktop-counter","version":"x"}}}` and wait for its answer;
+2. send `{"method":"initialized"}`;
+3. send `{"id":2,"method":"account/rateLimits/read"}`; stop the process when the answer
+   comes. Keep stdin open until then, or no answer arrives.
+
+Confirmed on Windows (codex-cli 0.170):
+
+```json
+{"id":2,"result":{"rateLimits":{"limitId":"codex",
+  "primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1767261600},
+  "secondary":{"usedPercent":3,"windowDurationMins":10080,"resetsAt":1767700000},
+  "planType":"plus"}}}
+```
+
+`primary` is the 5-hour window, `secondary` the weekly one (`windowDurationMins` decides
+the label), `resetsAt` is epoch seconds. **Money (unverified):** the answer may carry a
+credits object (balance, unlimited flag). Stage 2 must check it on real output.
+
+## Antigravity
+
+`agy --print /usage --output-format json`: no model turn. The JSON can be surrounded by
+banner lines; take the outermost `{…}` or the first line that parses. Confirmed on Windows
+(agy 1.5.12):
+
+```json
+{ "status": "SUCCESS", "command": { "name": "usage", "data": { "groups": [
+  { "name": "Gemini Models", "buckets": [
+    { "id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.97, "reset_time": "2026-01-05T00:00:00Z" },
+    { "id": "gemini-5h", "window": "5h", "remaining_fraction": 0.96, "reset_time": "2026-01-01T15:00:00Z" } ] },
+  { "name": "Other group", "buckets": [ { "id": "other-weekly", "window": "weekly", "remaining_fraction": 0.5, "reset_time": "…" } ] } ] } } }
+```
+
+`gemini-5h` and `gemini-weekly` fill the standard windows; other buckets become extra
+windows labeled with their group name. Do not hard-code model names. No money known.
+
+## Grok
+
+`grok agent stdio`, newline-delimited JSON-RPC 2.0: `initialize`, then `authenticate`
+(reuses the CLI's own login, takes a few seconds), then `_x.ai/billing`; each request waits
+for the previous answer. Confirmed on Windows (Grok Build 1.0.89).
+
+The answer varies; accept, in this order:
+
+- `subscriptionUsage.windows[]` or `windows[]` with `usedPercent`/`used_percent`, `id`
+  (`5h` → 5-hour window, otherwise weekly) and `resetsAt`;
+- `rate_limits.five_hour|primary` and `rate_limits.seven_day|secondary|weekly`;
+- `creditUsagePercent` with `currentPeriod`/`billingCycle` (`start`, `end`) as the weekly
+  window; an active period with the percent omitted means 0%.
+- Plan: `subscription_tier_display`, `subscription_tier`, `plan_type`.
+- **Money (likely, unverified):** `onDemandUsed.val` / `onDemandCap.val` and
+  `usage.totalUsed.val` / `monthlyLimit.val` look like amounts. Stage 2 must confirm the
+  unit (dollars or cents) on real output before showing them as money.
+
+## Not covered
+
+Gemini CLI and Cursor have no official limits command; AgenticOS reads only their token
+usage. They are out of scope unless the owner asks.

@@ -1,0 +1,49 @@
+#!/bin/sh
+# AI Limits Desktop Counter — blocks personal data and keys from being committed (public repo).
+# Enable once per clone: git config core.hooksPath .githooks
+# The second line of defense after .gitignore: it also catches `git add -f`.
+
+fail=0
+
+# 1) Paths that must never go into the repo.
+blocked_paths='(^|/)(logs|cache|\.claude|\.codex|\.gemini|\.grok)/|(^|/)\.env($|\.)|\.(key|pem|pfx)$|(^|/)credentials[^/]*\.json$'
+
+files=$(git diff --cached --name-only --diff-filter=ACMR)
+for f in $files; do
+  case "$f" in
+    .env.example|*/.env.example) continue ;;
+    .githooks/*) continue ;;
+  esac
+  if printf '%s\n' "$f" | grep -Eq "$blocked_paths"; then
+    echo "BLOCKED (path): $f"
+    fail=1
+  fi
+done
+
+# 2) Key patterns in added lines.
+secret_patterns='sk-ant-[A-Za-z0-9_-]{20,}|sk-(proj-)?[A-Za-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+
+hits=$(git diff --cached -U0 --diff-filter=ACMR -- . ':(exclude).githooks' \
+  | grep -E '^\+[^+]' | grep -En -e "$secret_patterns" || true)
+if [ -n "$hits" ]; then
+  echo "BLOCKED (looks like a key):"
+  printf '%s\n' "$hits" | cut -c1-80
+  fail=1
+fi
+
+# 3) Personal data in added lines (rule 1): e-mail addresses (except noreply/example ones) and Windows user folders.
+personal='[A-Za-z0-9._%+-]+@(gmail|outlook|hotmail|yahoo|icloud|proton|wp|onet|o2|interia)\.[a-z.]+|C:[\\/]+Users[\\/]+[A-Za-z][^\\/ "]*'
+hits=$(git diff --cached -U0 --diff-filter=ACMR -- . ':(exclude).githooks' \
+  | grep -E '^\+[^+]' | grep -Ein -e "$personal" | grep -Eiv 'Users[\\/]+(me|you|user|example|test|public)\b' || true)
+if [ -n "$hits" ]; then
+  echo "BLOCKED (looks like personal data, replace it with a made-up value):"
+  printf '%s\n' "$hits" | cut -c1-80
+  fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo
+  echo "Commit aborted. Remove these files from the commit (git restore --staged <file>)."
+  exit 1
+fi
+exit 0

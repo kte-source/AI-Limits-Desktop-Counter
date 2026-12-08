@@ -1,0 +1,29 @@
+# Public repository: only code, default configs, templates and docs.
+# User settings, cached limits, logs and keys stay in the user's app data folder.
+
+# keys and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+credentials*.json
+
+# CLI configurations (sessions, login tokens)
+.claude/
+.codex/
+.gemini/
+.grok/
+
+# local data
+logs/
+cache/
+*.log
+
+# build output and tools
+node_modules/
+dist/
+target/
+.DS_Store
+Thumbs.db
