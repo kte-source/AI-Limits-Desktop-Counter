@@ -115,6 +115,10 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- 2026-12-08, `claude/setup-fix`: the owner reported `Setup.cmd` "does nothing". Cause not
+  known (no output was seen). Rewritten without parenthesised blocks (the `%ProgramFiles(x86)%`
+  path is a known `cmd` pitfall), prints `[ok]` / `[missing]` for each check, writes
+  `setup.log` and shows its last lines on failure. Still untested on Windows.
 - 2026-12-08, `claude/setup-script` (based on `cursor/stage-1-skeleton-4099`): `Setup.cmd`
   and `Start.cmd` in the repository root, same convention as AgenticOS (double-click, no
   typed commands). Setup checks Node.js, Rust and the C++ build tools (offers winget

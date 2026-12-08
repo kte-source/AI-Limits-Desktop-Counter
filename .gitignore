@@ -31,3 +31,4 @@ src-tauri/gen/
 playwright-report/
 test-results/
 blob-report/
+setup.log
