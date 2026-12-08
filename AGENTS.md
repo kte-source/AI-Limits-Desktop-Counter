@@ -81,6 +81,8 @@ add features without rebuilding the app.
 - `npm run typecheck` — TypeScript
 - `npm run build` — production bundle
 - `cargo test --workspace` — config, bridge, dock math, command quoting
+- `npm run test:scripts` — the update script (`scripts/update.mjs`) against real git
+  repositories in a temp folder
 - `npm run shots` — Playwright checks and screenshots of the widget and settings in demo
   mode (needs the build, and Chromium via `npx playwright install chromium`)
 
@@ -115,6 +117,18 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `claude/project-thread-nxd620`: update from a script, the same as AgenticOS and
+  RPG-Narrator. `Update-Stable.cmd` (main), `Update-Dev.cmd` (dev) and
+  `Update-Test-Branch.cmd` (pick a branch; merged ones hidden) run `scripts/update.mjs`:
+  fetch the branch, stash local edits to tracked files, check it out, `npm ci` only when the
+  lock file changed, close the running widget, build (`build.log`), start it again, print
+  `build-X -> build-Y` or "already at". A ZIP folder becomes a SHA-256 clone on the first
+  run. Short reason on screen, full log in `update.log`. Checked here: `npm run
+  test:scripts` (10 tests with real git repos) and a real run on a copy of `main` unpacked
+  like a ZIP (fetch from GitHub, `npm ci`, full Tauri build, second run says "already at").
+  **Untested on Windows:** the `.cmd` files, closing and restarting the widget
+  (PowerShell `Stop-Process`), Git for Windows with this SHA-256 repository, and the `.cmd`
+  rewriting itself during the update.
 - `build-261208.3` (merged into `main` at the owner's request), `claude/project-thread-umsodf`: the owner reported unreadable settings on
   Windows (light text on a white window). Cause: the settings window had no page background
   (only the browser preview set one), so WebView2 painted white under the dark theme. The
@@ -161,6 +175,9 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Open issues
 
+- **Updates download source and build it.** A separate task will switch the update scripts
+  to prebuilt executables from GitHub Releases; only the source and build steps of
+  `scripts/update.mjs` need replacing.
 - **Dollar amounts:** which sources report money is not verified. Claude Code's status line
   documents an optional `spend_limit`; Codex and Grok answers may carry credits. Stage 2
   must confirm the field names on real (anonymized) output, see `docs/limit-sources.md`.
