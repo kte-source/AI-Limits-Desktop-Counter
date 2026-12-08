@@ -17,6 +17,14 @@ tray and settings exist. Live numbers come from a local AgenticOS when one is op
   official CLIs you are already logged into and never reads their login tokens. While
   AgenticOS is open it reads that dashboard on `127.0.0.1` instead.
 
+## Install and run (Windows)
+
+1. Download the repository (Code → Download ZIP) and unpack it.
+2. Double-click `Setup.cmd`. It offers to install Node.js, Rust and the C++ build tools
+   through winget when they are missing (if it installs something, close the window and
+   run it again), downloads the dependencies and builds the widget.
+3. Double-click `Start.cmd` to run the widget.
+
 ## Develop
 
 ```bash

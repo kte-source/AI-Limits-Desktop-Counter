@@ -78,3 +78,11 @@ Outside demo mode the widget shows "no data yet" until AgenticOS (or, in stage 2
 CLI) answers. The shipped demo fixture is invented and frozen at `2026-01-01T10:00:00Z`
 so the reset text does not drift. Playwright drives that fixture in a browser. The
 desktop window, tray, docking and a live AgenticOS were not part of that check.
+
+## 2026-12-08: Setup and start are double-click `.cmd` files
+
+Same convention as AgenticOS: a user never types commands. `Setup.cmd` installs missing
+prerequisites through winget (after asking), installs dependencies and builds the app
+without the installer bundle; `Start.cmd` runs the built executable. The NSIS installer
+(stage 3) will replace this for people who do not build from source. Stage 1 shipped
+only `npm` commands, which is why no setup existed before.

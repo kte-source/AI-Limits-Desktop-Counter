@@ -115,6 +115,12 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- 2026-12-08, `claude/setup-script` (based on `cursor/stage-1-skeleton-4099`): `Setup.cmd`
+  and `Start.cmd` in the repository root, same convention as AgenticOS (double-click, no
+  typed commands). Setup checks Node.js, Rust and the C++ build tools (offers winget
+  installs), runs `npm ci` and `npm run tauri -- build --no-bundle`; Start runs
+  `target\release\ai-limits-desktop-counter.exe` (runs Setup first if it is missing).
+  **Untested:** both scripts were written on Linux and never run on Windows.
 - 2026-12-08, `cursor/stage-1-skeleton-4099`: stage 1 app skeleton and the AgenticOS bridge.
   Tauri 2 shell, widget (compact, cards, minimal), settings, demo fixtures, JSON Schema
   config loading, tray menu, version label `261208.0`, tag workflow, Linux and Windows CI.
