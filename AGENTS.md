@@ -115,6 +115,13 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- 2026-12-08, `claude/project-thread-umsodf`: the owner reported unreadable settings on
+  Windows (light text on a white window). Cause: the settings window had no page background
+  (only the browser preview set one), so WebView2 painted white under the dark theme. The
+  settings view now paints the theme's dark background with dark native controls, and the
+  window is created with a dark background color. `npm run shots` checks the settings page
+  without the browser background (`settings-desktop.png`). Checked here: typecheck, build,
+  `cargo test --workspace`, Playwright screenshots. **Untested on Windows.**
 - `build-261208.2` (merged into `main` at the owner's request, untested on Windows), `claude/project-thread-jr9enk`: the owner reported the widget stays on
   "Loading…" and starting is slow. Cause found and reproduced on Linux (Xvfb + gdb): the
   background check in `Host::sync` locked `model` twice when the config had not changed,

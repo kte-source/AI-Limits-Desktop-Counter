@@ -103,9 +103,16 @@ html {
   color: var(--text-1);
   background: transparent;
 }
-html[data-browser="1"] {
+html[data-browser="1"],
+html[data-view="settings"] {
   background: var(--bg-0);
   min-height: 100%;
+}
+/* The settings window is an ordinary, opaque window: never let the system's light
+   window background or light native controls show through the dark theme. */
+html[data-view="settings"] {
+  color-scheme: dark;
+  accent-color: rgb(var(--accent-rgb));
 }
 
 .panel {
