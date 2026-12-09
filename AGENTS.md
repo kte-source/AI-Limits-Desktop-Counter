@@ -118,7 +118,7 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
-- `build-261209.4` (merged into `main` under the owner's standing "push to main" rule),
+- `build-261210.0` (merged into `main` under the owner's standing "push to main" rule),
   `claude/project-thread-ekj2vi`: one-click **Install** and **Log in** buttons in a
   provider's setup panel, like AgenticOS's Help view. Provider files get
   `setup.installCommand` and `setup.loginArgs`; the backend opens a visible terminal
