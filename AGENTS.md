@@ -113,7 +113,7 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 | 0 | Project rules, plan, visual spec, limit source notes, config format, personal data guard | done, on `main` |
 | 1 | App skeleton: Tauri 2 window (frameless, transparent, always on top, movable, resizable, remembers position and size, docks to a chosen corner), tray icon and menu built from `tray.json`, settings window, design tokens and the limit card ported from `docs/design.md`, demo data, config loading with schema validation, version label, tag workflow, Windows build in CI, AgenticOS bridge (sync from the local dashboard when it is open) | done on `cursor/stage-1-skeleton-4099`, not merged |
 | 2 | Real data: Rust readers for Claude Code, Codex, Antigravity and Grok through their official CLIs (hidden processes, timeouts, short error on the row, full log), the generic command provider from config, dollar amounts where reported, scheduler with enable toggle and interval (5/10/15/30/60/120 min or custom 1–1440, default 15), manual refresh, last values cached in app data | not started |
-| 3 | Polish and ship: themes, motion levels, low-limit warning, start with Windows, compact and full layouts, installer (NSIS), README for users and modders, Windows verification checklist run by the owner | not started |
+| 3 | Polish and ship: themes, motion levels, low-limit warning, start with Windows, compact and minimal layouts, installer (NSIS), README for users and modders, Windows verification checklist run by the owner | not started |
 
 ## Status (keep updated)
 
