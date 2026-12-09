@@ -22,7 +22,21 @@ export function Bar({ model, snapshot, strings, preview }: Props) {
   const notices = [...snapshot.notices, ...(model.actionError && !preview ? [model.actionError] : [])];
   const place = settings.window.taskbarPlace;
   const line = useRef<HTMLDivElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
+  const [side, setSide] = useState(0);
+
+  // The strip above the taskbar centers its line on the screen, so the column left of it
+  // is kept as wide as the buttons on the right.
+  useEffect(() => {
+    const node = actions.current;
+    if (!node) return;
+    const measure = () => setSide(Math.ceil(node.getBoundingClientRect().width));
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => observer.disconnect();
+  }, [snapshot]);
 
   // A bar too short for every provider fades out at its end, so a cut-off row is visible;
   // the mouse wheel scrolls it.
@@ -66,7 +80,7 @@ export function Bar({ model, snapshot, strings, preview }: Props) {
     <div
       className="shell bar-shell"
       data-place={place}
-      style={{ ["--glass" as string]: String(settings.window.opacity) }}
+      style={{ ["--glass" as string]: String(settings.window.opacity), ["--bar-side" as string]: `${side}px` }}
       onContextMenu={
         preview
           ? undefined
@@ -115,7 +129,7 @@ export function Bar({ model, snapshot, strings, preview }: Props) {
             />
           ))}
         </div>
-        <div className="bar-actions">
+        <div ref={actions} className="bar-actions">
           {notices.length > 0 ? (
             <span className="issue bar-notice" title={notices.join("\n")} aria-label={notices.join(". ")}>
               ⚠ {strings.barNotices(notices.length)}

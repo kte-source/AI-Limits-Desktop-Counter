@@ -118,6 +118,12 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261210.4` (merged into `main` under the owner's standing "push to main" rule),
+  `claude/center-taskbar-strip`: the owner liked the above-taskbar strip and asked for its
+  text centered. The strip is a three-column grid; the line sits in the middle column and
+  the left column is kept as wide as the buttons (measured), so the line is centered on the
+  screen. The Playwright check fails when the line is more than 2 px off center (1920 px
+  strip). **Untested on Windows.**
 - `build-261210.3` (merged into `main` under the owner's standing "push to main" rule),
   `claude/project-thread-g7kpjm`: in compact, a model group's name left a tall gap under
   it on Windows (its 7em flex basis became its height in the column). Fixed, and the
