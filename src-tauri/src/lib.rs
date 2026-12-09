@@ -337,7 +337,11 @@ fn show_menu(app: AppHandle) -> Result<(), String> {
 }
 
 /// Clicking a provider's name: open settings at that provider's setup steps.
-#[tauri::command]
+///
+/// Must stay `async`: a synchronous command runs on the main thread, and building a
+/// webview window there deadlocks on Windows (WebView2 waits for the event loop the
+/// command is blocking). The whole app froze after the settings window appeared.
+#[tauri::command(async)]
 fn open_provider_setup(app: AppHandle, id: String) -> Result<(), String> {
     if !is_id(&id) {
         return Err(format!("unknown provider '{id}'"));
@@ -436,13 +440,21 @@ fn open_settings_at(app: &AppHandle, provider: Option<&str>) {
         Some(id) => format!("index.html?view=settings&provider={id}"),
         None => "index.html?view=settings".to_string(),
     };
-    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
+    let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
         .title("AI Limits Settings")
         .inner_size(560.0, 780.0)
         .min_inner_size(420.0, 480.0)
         .resizable(true)
         .background_color(tauri::window::Color(4, 7, 12, 255))
         .build();
+    if let Err(err) = built {
+        if let Some(host) = app.try_state::<std::sync::Arc<Host>>() {
+            let host = host.inner().clone();
+            log_line(&host.user, &format!("settings window: {err}"));
+            remember_notice(&host, format!("Could not open settings: {err}"));
+            emit(app, &host.assemble());
+        }
+    }
 }
 
 fn apply_window(app: &AppHandle, host: &Host) {

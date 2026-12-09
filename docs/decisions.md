@@ -147,3 +147,10 @@ After the owner's first test on Windows (demo data):
   nothing. It is now "Gap from screen edge": the app subtracts the border (scaled with
   `window.scale`), so the visible gap equals the setting, and settings disables the field
   with a note while Dock is Free.
+
+## 2026-12-09: Commands that open windows are async
+
+A synchronous `#[tauri::command]` runs on the main thread; building a webview window from
+it deadlocks on Windows (the provider click froze the app). Every command that may open a
+window is `#[tauri::command(async)]`, and a source test (`src-tauri/tests/sync_commands.rs`)
+fails when a synchronous command calls `open_settings*` or `WebviewWindowBuilder`.
