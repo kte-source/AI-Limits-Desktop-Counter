@@ -7,7 +7,10 @@ button { cursor: pointer; }
   outline-offset: 2px;
 }
 
+/* The padding is the transparent border that holds the resize handles. Keep it in step
+   with SHELL_INSET in src-tauri/src/lib.rs, which subtracts it from the dock gap. */
 .shell {
+  position: relative;
   height: 100%;
   padding: 8px;
 }
@@ -16,6 +19,29 @@ button { cursor: pointer; }
   overflow: auto;
   padding: 16px 16px 18px;
 }
+
+/* Resize handles: 8px of transparent border plus 4px over the panel edge, corners 18px. */
+.resize-handle {
+  position: absolute;
+  z-index: 5;
+}
+.resize-handle.n,
+.resize-handle.s { left: 18px; right: 18px; height: 12px; cursor: ns-resize; }
+.resize-handle.n { top: 0; }
+.resize-handle.s { bottom: 0; }
+.resize-handle.w,
+.resize-handle.e { top: 18px; bottom: 18px; width: 12px; cursor: ew-resize; }
+.resize-handle.w { left: 0; }
+.resize-handle.e { right: 0; }
+.resize-handle.nw,
+.resize-handle.ne,
+.resize-handle.sw,
+.resize-handle.se { width: 18px; height: 18px; }
+.resize-handle.nw { top: 0; left: 0; cursor: nwse-resize; }
+.resize-handle.se { bottom: 0; right: 0; cursor: nwse-resize; }
+.resize-handle.ne { top: 0; right: 0; cursor: nesw-resize; }
+.resize-handle.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.resize-handle:hover { background: var(--resize-hover); border-radius: var(--r-s); }
 .scale { zoom: var(--scale); }
 
 .header {
@@ -44,74 +70,81 @@ button { cursor: pointer; }
 .drag:active { cursor: grabbing; }
 
 .stack { display: flex; flex-direction: column; gap: 10px; }
-.layout-cards.wide {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
-}
 
 .provider { min-width: 0; }
-.provider-head {
-  display: grid;
-  grid-template-columns: var(--tile-size) minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-}
-.plan { margin-top: 1px; }
+.issue { margin: 2px 0 0; }
+.nodata { margin: 2px 0 0; }
 
-.windows { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.window-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.foot-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 4px;
-}
-.issue { margin: 6px 0 0; }
-.nodata { margin: 8px 0 0; }
-
-.compact {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 8px;
+/* Tile and name: a button that opens the provider's setup steps in settings. */
+.identity {
+  display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
 }
-.compact .tile { --tile-size: 24px; --fs-tile: 9px; border-radius: 7px; }
-.compact-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.identity .tile { --tile-size: 22px; --fs-tile: 9px; border-radius: 7px; flex: none; }
+.identity .name {
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.link:hover .name,
+.link:focus-visible .name {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.compact { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .compact-top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
+.compact-top .plan { white-space: nowrap; }
+.compact .issue,
+.compact .nodata,
+.compact .running,
+.compact-meters { margin-left: 30px; }
 .compact-meters { display: flex; flex-direction: column; gap: 3px; }
+/* label · meter · percent: the label column is fixed so the meters line up. */
 .compact-window {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px;
+  grid-template-columns: 4.2em minmax(0, 1fr) auto;
+  gap: 8px;
   align-items: center;
 }
+/* Window names keep their case: "5h" must not read as "5H". */
+.compact-window .window-label,
+.minimal-window .window-label { text-transform: none; letter-spacing: 0.02em; }
+.compact-window .window-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .compact .plasma { --meter-h: 6px; }
-.compact .figure { font-size: var(--fs-small); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.compact .figure { font-size: var(--fs-small); white-space: nowrap; text-align: right; min-width: 3.2em; }
 .compact .running { display: block; }
-.compact .name { font-size: var(--fs-small); }
 .minimal {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  row-gap: 2px;
+  min-height: 32px;
 }
-.minimal .tile { --tile-size: 24px; --fs-tile: 9px; border-radius: 7px; }
-.minimal .name { font-size: var(--fs-small); flex: 1; min-width: 0; }
+.minimal .identity { flex: 1 1 auto; }
 .minimal .figure { font-size: var(--fs-body); }
-.minimal-numbers { display: flex; gap: 8px; align-items: baseline; }
+.minimal-numbers { display: flex; gap: 10px; align-items: baseline; margin-left: auto; }
+.minimal-window { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 
 .notice-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 .empty { margin: 12px 0; }
@@ -158,6 +191,29 @@ button { cursor: pointer; }
   gap: 8px;
   align-items: center;
 }
+.provider-toggle {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  text-align: left;
+}
+.provider-toggle:hover { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.chevron { display: inline-block; width: 1.2em; color: var(--text-3); }
+.provider-setup {
+  margin: 4px 0 8px 24px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-left: 2px solid rgba(var(--flow-rgb, var(--accent-rgb)), 0.8);
+  border-radius: var(--r-s);
+  background: rgba(0, 0, 0, 0.22);
+}
+.provider-setup p { margin: 0; line-height: 1.45; }
+.setup-label { color: rgb(var(--accent-rgb)); font-weight: 600; }
+.setup-steps { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; line-height: 1.45; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions .choice { background: rgba(0, 0, 0, 0.28); }
 .error-screen { padding: 24px; }

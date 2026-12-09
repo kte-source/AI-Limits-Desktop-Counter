@@ -9,6 +9,9 @@ fn main() {
                 "reload_config",
                 "open_config_folder",
                 "open_log",
+                "show_menu",
+                "open_provider_setup",
+                "open_provider_link",
             ]),
         ),
     )

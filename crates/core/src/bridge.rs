@@ -553,6 +553,7 @@ mod tests {
             timeout_seconds: 30,
             links: serde_json::Map::new(),
             map: None,
+            setup: None,
         }
     }
 

@@ -32,6 +32,10 @@ const CATALOG = [claude, codex, antigravity, grok].map((provider) => ({
   name: provider.name,
   tile: provider.tile,
   color: provider.color,
+  reader: provider.reader,
+  program: provider.command?.program,
+  setup: provider.setup,
+  links: ("links" in provider ? provider.links : {}) as Record<string, string>,
 }));
 
 function shippedSettings(): Settings {
@@ -57,7 +61,10 @@ function browserSnapshot(settings: Settings, fixtureName: string | null): Snapsh
         const known = CATALOG.find((provider) => provider.id === id);
         if (!known) return [];
         const empty: ProviderSnapshot = {
-          ...known,
+          id: known.id,
+          name: known.name,
+          tile: known.tile,
+          color: known.color,
           windows: [],
           money: [],
           stale: false,
@@ -72,6 +79,10 @@ function browserSnapshot(settings: Settings, fixtureName: string | null): Snapsh
       name: provider.name,
       tile: provider.tile,
       installed: true,
+      reader: provider.reader,
+      program: provider.program,
+      setup: provider.setup,
+      links: provider.links,
     })),
     notices: [],
     settings,
@@ -104,7 +115,7 @@ function useBrowserModel(active: boolean): Model {
     const layout = params.get("layout");
     const theme = params.get("theme");
     const motion = params.get("motion");
-    if (layout === "compact" || layout === "cards" || layout === "minimal") settings.layout = layout;
+    if (layout === "compact" || layout === "minimal") settings.layout = layout;
     if (theme) settings.theme = theme;
     if (motion === "full" || motion === "calm" || motion === "off") settings.motion = motion;
     return { settings, fixture: fixture ?? (settings.demo ? "demo" : null) };
@@ -142,6 +153,21 @@ function useBrowserModel(active: boolean): Model {
     openConfig: () => setNote("desktop"),
     openLog: () => setNote("desktop"),
     reloadConfig: () => setNote(null),
+    showMenu: () => setNote("desktop"),
+    openProviderSetup: (id) => {
+      // The browser preview has no second window: open settings in this page.
+      const params = new URLSearchParams(window.location.search);
+      params.set("view", "settings");
+      params.set("provider", id);
+      if (settings.demo) params.set("demo", "1");
+      window.location.search = params.toString();
+    },
+    openProviderLink: (id, key) => {
+      const link = CATALOG.find((provider) => provider.id === id)?.links[key];
+      if (link?.startsWith("https://")) window.open(link, "_blank", "noopener");
+    },
+    startResize: () => {},
+    actionError: null,
   };
 }
 
@@ -172,6 +198,7 @@ function useDesktopModel(active: boolean): Model {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!active) return;
@@ -223,9 +250,23 @@ function useDesktopModel(active: boolean): Model {
     }
   }
 
+  /** Runs a command that returns nothing. A failure shows as a notice and goes to the console. */
+  async function action(name: string, args?: Record<string, unknown>) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    try {
+      await invoke(name, args);
+      setActionError(null);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[widget] ${name} failed:`, err);
+      setActionError(`${name}: ${message}`);
+    }
+  }
+
   return {
     snapshot: active ? snapshot : null,
     error: active ? error : null,
+    actionError: active ? actionError : null,
     refreshing,
     desktop: true,
     desktopNote: note,
@@ -251,6 +292,27 @@ function useDesktopModel(active: boolean): Model {
     },
     reloadConfig: () => {
       void command("reload_config");
+    },
+    showMenu: () => {
+      void action("show_menu");
+    },
+    openProviderSetup: (id) => {
+      void action("open_provider_setup", { id });
+    },
+    openProviderLink: (id, key) => {
+      void action("open_provider_link", { id, key });
+    },
+    startResize: (direction) => {
+      void (async () => {
+        try {
+          const { getCurrentWindow } = await import("@tauri-apps/api/window");
+          await getCurrentWindow().startResizeDragging(direction);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error("[widget] resize failed:", err);
+          setActionError(`resize: ${message}`);
+        }
+      })();
     },
   };
 }

@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { Strings } from "../locale/en";
 import { formatClock } from "../format";
-import type { Model } from "../types";
+import type { Model, ResizeEdge } from "../types";
 import { ProviderCard } from "./ProviderCard";
+
+/** Edges and corners with a resize handle; the ones that only move the far edge stay when the position is locked. */
+const EDGES: { edge: ResizeEdge; className: string; keepsPosition: boolean }[] = [
+  { edge: "North", className: "n", keepsPosition: false },
+  { edge: "South", className: "s", keepsPosition: true },
+  { edge: "West", className: "w", keepsPosition: false },
+  { edge: "East", className: "e", keepsPosition: true },
+  { edge: "NorthWest", className: "nw", keepsPosition: false },
+  { edge: "NorthEast", className: "ne", keepsPosition: false },
+  { edge: "SouthWest", className: "sw", keepsPosition: false },
+  { edge: "SouthEast", className: "se", keepsPosition: true },
+];
 
 interface Props {
   model: Model;
@@ -36,8 +48,7 @@ export function Widget({ model, strings, preview }: Props) {
   if (!snapshot) return <p className="shell muted">{strings.loading}</p>;
 
   const narrow = width < 220;
-  const layout = narrow ? "minimal" : snapshot.settings.layout;
-  const wide = layout === "cards" && width >= 720;
+  const layout = narrow ? "minimal" : snapshot.settings.layout === "minimal" ? "minimal" : "compact";
   const visible = snapshot.providers.filter((provider) => provider.installed);
   const drag = !preview && snapshot.settings.window.showHeader && !snapshot.settings.window.lockPosition;
   const showHeader = snapshot.settings.window.showHeader || preview;
@@ -49,8 +60,35 @@ export function Widget({ model, strings, preview }: Props) {
       ? `${bridgeLabel ?? strings.synced("AgenticOS")}${snapshot.bridge.readOnly ? ` · ${strings.readOnly}` : ""} · ${clock}`
       : clock;
 
+  const locked = snapshot.settings.window.lockPosition;
+  const handles = preview ? [] : EDGES.filter((item) => !locked || item.keepsPosition);
+
   return (
-    <div className="shell scale" style={{ ["--scale" as string]: String(snapshot.settings.window.scale), ["--glass" as string]: String(snapshot.settings.window.opacity) }}>
+    <div
+      className="shell scale"
+      style={{ ["--scale" as string]: String(snapshot.settings.window.scale), ["--glass" as string]: String(snapshot.settings.window.opacity) }}
+      onContextMenu={
+        preview
+          ? undefined
+          : (event) => {
+              event.preventDefault();
+              model.showMenu();
+            }
+      }
+    >
+      {handles.map((item) => (
+        <div
+          key={item.edge}
+          className={`resize-handle ${item.className}`}
+          aria-hidden="true"
+          title={strings.resizeHandle}
+          onMouseDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            model.startResize(item.edge);
+          }}
+        />
+      ))}
       <section
         ref={panel}
         className={`panel ${drag ? "drag" : ""}`}
@@ -76,15 +114,16 @@ export function Widget({ model, strings, preview }: Props) {
             </div>
           </header>
         ) : null}
-        {snapshot.notices.length > 0 ? (
+        {snapshot.notices.length > 0 || model.actionError ? (
           <div className="notice-list">
             {snapshot.notices.map((notice) => (
               <p key={notice} className="notice">⚠ {notice}</p>
             ))}
+            {model.actionError && !preview ? <p className="notice">⚠ {model.actionError}</p> : null}
           </div>
         ) : null}
         {visible.length === 0 ? <p className="empty muted">{strings.noneVisible}</p> : null}
-        <div className={wide ? "layout-cards wide" : "stack"}>
+        <div className="stack">
           {visible.map((provider) => (
             <ProviderCard
               key={provider.id}
@@ -93,7 +132,7 @@ export function Widget({ model, strings, preview }: Props) {
               threshold={snapshot.settings.lowThreshold}
               asOf={snapshot.asOf}
               strings={strings}
-              onRefresh={layout === "cards" ? model.refreshProvider : undefined}
+              onOpen={preview ? undefined : model.openProviderSetup}
             />
           ))}
         </div>

@@ -95,6 +95,10 @@ fn catalog_of(config: &AppConfig, providers: &[ProviderSnapshot]) -> Vec<Catalog
                 .find(|snapshot| snapshot.id == provider.id)
                 .map(|snapshot| snapshot.installed)
                 .unwrap_or(true),
+            reader: provider.reader.clone(),
+            program: provider.command.as_ref().map(|command| command.program.clone()),
+            setup: provider.setup.clone(),
+            links: provider.links.clone(),
         })
         .collect()
 }

@@ -11,7 +11,7 @@ use std::time::Duration;
 use ai_limits_core::{
     assemble, choose_instance, copy_missing, dir_stamp, dock_position, embedded_demo, embedded_version_label,
     export_embedded, load_config, probe, read_limits, read_version_label, redact, save_settings as write_settings,
-    user_config_dir, AppConfig, BridgeInfo, Dock, Instance, Rect, Settings, Snapshot, TrayItem,
+    is_id, user_config_dir, AppConfig, BridgeInfo, Dock, Instance, Rect, Settings, Snapshot, TrayItem,
     prepare_command, refresh_provider as bridge_refresh,
 };
 #[cfg(windows)]
@@ -228,10 +228,8 @@ impl Host {
     fn reload_from_disk(self: &Host) {
         let loaded = load_config(&self.defaults, &self.user);
         let mut model = lock(&self.model);
-        if !loaded.notices.is_empty() {
-            for notice in &loaded.notices {
-                log_line(&self.user, notice);
-            }
+        for line in loaded.notices.iter().chain(loaded.migrations.iter()) {
+            log_line(&self.user, line);
         }
         model.config = loaded;
         model.stamp = dir_stamp(&self.user);
@@ -318,6 +316,60 @@ fn open_log(host: State<std::sync::Arc<Host>>) -> Result<Snapshot, String> {
     Ok(host.assemble())
 }
 
+/// Right-click on the widget: the same menu as the tray icon, at the cursor.
+#[tauri::command]
+fn show_menu(app: AppHandle) -> Result<(), String> {
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let Some(host) = handle.try_state::<std::sync::Arc<Host>>() else { return };
+        let host = host.inner().clone();
+        let result = build_menu(&handle, &host).and_then(|menu| {
+            let window = handle.get_webview_window("widget").ok_or_else(|| "no widget window".to_string())?;
+            window.popup_menu(&menu).map_err(|err| err.to_string())
+        });
+        if let Err(err) = result {
+            log_line(&host.user, &format!("context menu: {err}"));
+            remember_notice(&host, format!("Could not open the menu: {err}"));
+            emit(&handle, &host.assemble());
+        }
+    })
+    .map_err(|err| err.to_string())
+}
+
+/// Clicking a provider's name: open settings at that provider's setup steps.
+#[tauri::command]
+fn open_provider_setup(app: AppHandle, id: String) -> Result<(), String> {
+    if !is_id(&id) {
+        return Err(format!("unknown provider '{id}'"));
+    }
+    open_settings_at(&app, Some(&id));
+    Ok(())
+}
+
+/// Opens a link from a provider file (`links` in providers/<id>.json). The page never
+/// passes a URL itself, so it cannot open anything the config does not list.
+#[tauri::command(async)]
+fn open_provider_link(host: State<std::sync::Arc<Host>>, id: String, key: String) -> Result<(), String> {
+    let target = {
+        let model = lock(&host.model);
+        model
+            .config
+            .providers
+            .iter()
+            .find(|provider| provider.id == id)
+            .and_then(|provider| provider.links.get(&key))
+            .and_then(|value| value.as_str())
+            .map(str::to_string)
+    };
+    let Some(target) = target.filter(|url| url.starts_with("https://")) else {
+        return Err(format!("{id} has no https link '{key}'"));
+    };
+    open_path(Path::new(&target)).map_err(|err| {
+        log_line(&host.user, &format!("open {target}: {err}"));
+        err
+    })
+}
+
 fn open_path(path: &Path) -> Result<(), String> {
     let program = if cfg!(windows) {
         "explorer"
@@ -367,13 +419,24 @@ fn toggle_widget(app: &AppHandle) {
 }
 
 fn open_settings(app: &AppHandle) {
+    open_settings_at(app, None);
+}
+
+fn open_settings_at(app: &AppHandle, provider: Option<&str>) {
     if let Some(window) = app.get_webview_window("settings") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        if let Some(id) = provider {
+            let _ = app.emit_to("settings", "focus-provider", id.to_string());
+        }
         return;
     }
-    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html?view=settings".into()))
+    let url = match provider {
+        Some(id) => format!("index.html?view=settings&provider={id}"),
+        None => "index.html?view=settings".to_string(),
+    };
+    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
         .title("AI Limits Settings")
         .inner_size(560.0, 780.0)
         .min_inner_size(420.0, 480.0)
@@ -403,7 +466,11 @@ fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
         .unwrap_or_else(|| window.outer_size().unwrap_or(PhysicalSize::new(320, 420)));
     let _ = window.set_size(size);
     let size = window.outer_size().unwrap_or(size);
-    let margin = (settings.window.margin as f64 * scale).round() as i32;
+    // The page draws the panel `SHELL_INSET` CSS px inside the window (room for the resize
+    // handles) and zooms by `window.scale`, so the visible gap is the setting only if the
+    // window itself sits that much closer to the edge.
+    let inset = SHELL_INSET * settings.window.scale.clamp(0.75, 2.0);
+    let margin = ((settings.window.margin as f64 - inset) * scale).round() as i32;
     let dock = Dock::parse(&settings.window.dock);
     let pos = if matches!(dock, Dock::Free) {
         if let Some(place) = saved {
@@ -417,6 +484,10 @@ fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
     *lock(&host.expected_pos) = Some(pos);
     let _ = window.set_position(PhysicalPosition::new(pos.0, pos.1));
 }
+
+/// Transparent border around the panel, in CSS px before `window.scale` (`.shell` padding
+/// in `src/styles/app.css`).
+const SHELL_INSET: f64 = 8.0;
 
 fn work_rect(work: &tauri::PhysicalRect<i32, u32>) -> Rect {
     Rect {
@@ -495,7 +566,9 @@ fn on_window_moved(app: &AppHandle, host: &Host, x: i32, y: i32) {
     let _ = settings;
 }
 
-fn rebuild_tray(app: &AppHandle, host: &Host) -> Result<(), String> {
+/// The menu from `tray.json`, used by the tray icon and by a right-click on the widget.
+/// Both menus give their items the same ids, so `dispatch` handles either.
+fn build_menu(app: &AppHandle, host: &Host) -> Result<Menu<tauri::Wry>, String> {
     let (config, settings) = {
         let model = lock(&host.model);
         (model.config.tray.clone(), model.config.settings.clone())
@@ -506,6 +579,11 @@ fn rebuild_tray(app: &AppHandle, host: &Host) -> Result<(), String> {
     append_items(app, &menu, &config.items, &settings, &mut opens, &mut commands, "root")?;
     *lock(&host.tray_open) = opens;
     *lock(&host.tray_command) = commands;
+    Ok(menu)
+}
+
+fn rebuild_tray(app: &AppHandle, host: &Host) -> Result<(), String> {
+    let menu = build_menu(app, host)?;
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png")).map_err(|err| err.to_string())?;
     if let Some(tray) = app.tray_by_id("tray") {
         tray.set_menu(Some(menu)).map_err(|err| err.to_string())?;
@@ -803,8 +881,8 @@ pub fn run() {
                 log_line(&user, &format!("could not write default config: {err}"));
             }
             let config = load_config(&defaults, &user);
-            for notice in &config.notices {
-                log_line(&user, notice);
+            for line in config.notices.iter().chain(config.migrations.iter()) {
+                log_line(&user, line);
             }
             let host = std::sync::Arc::new(Host {
                 user: user.clone(),
@@ -864,7 +942,10 @@ pub fn run() {
             refresh_provider,
             reload_config,
             open_config_folder,
-            open_log
+            open_log,
+            show_menu,
+            open_provider_setup,
+            open_provider_link
         ])
         .build(tauri::generate_context!())
         .expect("the widget failed to start")

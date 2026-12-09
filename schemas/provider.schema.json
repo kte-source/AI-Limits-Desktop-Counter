@@ -27,7 +27,16 @@
     },
     "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 300 },
     "links": { "type": "object", "additionalProperties": { "type": "string" } },
-    "map": { "type": "object" }
+    "map": { "type": "object" },
+    "setup": {
+      "type": "object",
+      "description": "Plain-text steps shown in Settings when the user clicks the provider: how to install its CLI and log in.",
+      "additionalProperties": false,
+      "properties": {
+        "install": { "type": "string", "maxLength": 400 },
+        "login": { "type": "string", "maxLength": 400 }
+      }
+    }
   },
   "required": ["id", "name", "tile", "color", "reader"]
 }

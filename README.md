@@ -25,6 +25,14 @@ tray and settings exist. Live numbers come from a local AgenticOS when one is op
    run it again), downloads the dependencies and builds the widget.
 3. Double-click `Start.cmd` to run the widget.
 
+## Use
+
+- Drag the header to move the widget; drag any edge or corner to resize it.
+- Right-click the widget for the same menu as the tray icon.
+- Click a provider's name to see where its numbers come from and how to connect it.
+- Settings → Window → Dock pins the widget to a screen corner; "Gap from screen edge" is
+  the space it keeps from that corner. Dragging the widget sets Dock to Free.
+
 ## Update (Windows)
 
 Updating needs [Git for Windows](https://git-scm.com) (`winget install -e --id Git.Git`).

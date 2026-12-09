@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::model::{
     is_id, BridgeSettings, ProviderConfig, RefreshSettings, Settings, Theme, TrayConfig, WindowSettings,
-    BUILTIN_THEMES, THEME_TOKENS,
+    BUILTIN_THEMES, RETIRED_LAYOUTS, THEME_TOKENS,
 };
 
 const SETTINGS_SCHEMA: &str = include_str!("../../../schemas/settings.schema.json");
@@ -31,10 +31,13 @@ pub struct AppConfig {
     pub providers: Vec<ProviderConfig>,
     pub themes: Vec<Theme>,
     pub notices: Vec<String>,
+    /// Lines for the log only: what was changed while loading (e.g. a retired layout).
+    pub migrations: Vec<String>,
 }
 
 pub fn load_config(defaults_dir: &Path, user_dir: &Path) -> AppConfig {
     let mut notices = Vec::new();
+    let mut migrations = Vec::new();
     let settings_value = resolve_object(
         "settings.json",
         &defaults_dir.join("settings.json"),
@@ -42,6 +45,7 @@ pub fn load_config(defaults_dir: &Path, user_dir: &Path) -> AppConfig {
         user_dir.join("settings.json"),
         SETTINGS_SCHEMA,
         &mut notices,
+        &mut migrations,
     );
     let tray_value = resolve_object(
         "tray.json",
@@ -50,6 +54,7 @@ pub fn load_config(defaults_dir: &Path, user_dir: &Path) -> AppConfig {
         user_dir.join("tray.json"),
         TRAY_SCHEMA,
         &mut notices,
+        &mut migrations,
     );
     let mut providers = provider_values(defaults_dir, &mut notices);
     apply_user_providers(&mut providers, &user_dir.join("providers"), &mut notices);
@@ -95,6 +100,7 @@ pub fn load_config(defaults_dir: &Path, user_dir: &Path) -> AppConfig {
         providers,
         themes,
         notices,
+        migrations,
     }
 }
 
@@ -219,6 +225,7 @@ fn resolve_object(
     user_path: PathBuf,
     schema: &str,
     notices: &mut Vec<String>,
+    migrations: &mut Vec<String>,
 ) -> Value {
     let mut base = read_json_value(default_path).unwrap_or_else(|| parse_embedded(name, embedded, notices));
     strip_schema(&mut base);
@@ -230,7 +237,8 @@ fn resolve_object(
     if user_path.exists() {
         match fs::read_to_string(&user_path) {
             Ok(text) => match serde_json::from_str::<Value>(&text) {
-                Ok(user) => {
+                Ok(mut user) => {
+                    migrate_user_file(name, &mut user, migrations);
                     let mut merged = base.clone();
                     merge(&mut merged, &user);
                     strip_schema(&mut merged);
@@ -246,6 +254,54 @@ fn resolve_object(
         }
     }
     base
+}
+
+/// Rewrites values an earlier build wrote and this build no longer accepts, so an old
+/// user file keeps loading. The file on disk is not changed; each rewrite is logged.
+fn migrate_user_file(name: &str, value: &mut Value, migrations: &mut Vec<String>) {
+    match name {
+        "settings.json" => {
+            if let Some(layout) = value.get("layout").and_then(|v| v.as_str()) {
+                if let Some((_, next)) = RETIRED_LAYOUTS.iter().find(|(old, _)| *old == layout) {
+                    migrations.push(format!("settings.json: layout '{layout}' was removed, using '{next}'"));
+                    value["layout"] = Value::String((*next).to_string());
+                }
+            }
+        }
+        "tray.json" => {
+            if let Some(items) = value.get_mut("items") {
+                drop_retired_layout_options(items, migrations);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn drop_retired_layout_options(items: &mut Value, migrations: &mut Vec<String>) {
+    let Some(list) = items.as_array_mut() else { return };
+    for item in list {
+        if item.get("type").and_then(|v| v.as_str()) == Some("submenu") {
+            if let Some(nested) = item.get_mut("items") {
+                drop_retired_layout_options(nested, migrations);
+            }
+            continue;
+        }
+        if item.get("setting").and_then(|v| v.as_str()) != Some("layout") {
+            continue;
+        }
+        if let Some(options) = item.get_mut("options").and_then(|v| v.as_array_mut()) {
+            let before = options.len();
+            options.retain(|option| {
+                !option
+                    .as_str()
+                    .map(|text| RETIRED_LAYOUTS.iter().any(|(old, _)| *old == text))
+                    .unwrap_or(false)
+            });
+            if options.len() != before {
+                migrations.push("tray.json: removed a retired layout from the Layout menu".into());
+            }
+        }
+    }
 }
 
 fn provider_values(defaults_dir: &Path, notices: &mut Vec<String>) -> Vec<Value> {
@@ -636,13 +692,62 @@ mod tests {
     #[test]
     fn a_partial_user_file_fills_missing_keys_from_the_defaults() {
         let dir = scratch();
-        fs::write(dir.join("settings.json"), r#"{"layout":"cards","window":{"opacity":0.5}}"#).unwrap();
+        fs::write(dir.join("settings.json"), r#"{"layout":"minimal","window":{"opacity":0.5}}"#).unwrap();
         let loaded = load_config(&repo_defaults_dir(), &dir);
         assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
-        assert_eq!(loaded.settings.layout, "cards");
+        assert_eq!(loaded.settings.layout, "minimal");
         assert!((loaded.settings.window.opacity - 0.5).abs() < 0.001);
         assert_eq!(loaded.settings.window.dock, "bottom-right");
         assert_eq!(loaded.settings.refresh.interval_minutes, 15);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_retired_cards_layout_loads_as_compact() {
+        let dir = scratch();
+        fs::write(dir.join("settings.json"), r#"{"layout":"cards"}"#).unwrap();
+        fs::write(
+            dir.join("tray.json"),
+            r#"{"leftClick":"toggle-widget","items":[
+                {"type":"choice","label":"Layout","setting":"layout","options":["compact","cards","minimal"]},
+                {"type":"submenu","label":"More","items":[
+                    {"type":"choice","label":"Layout","setting":"layout","options":["cards","minimal"]}
+                ]}
+            ]}"#,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        assert_eq!(loaded.settings.layout, "compact");
+        assert!(loaded.migrations.iter().any(|line| line.contains("'cards'")));
+        let options = |item: &crate::model::TrayItem| match item {
+            crate::model::TrayItem::Choice { options, .. } => options.clone(),
+            _ => Vec::new(),
+        };
+        assert_eq!(options(&loaded.tray.items[0]), vec!["compact", "minimal"]);
+        match &loaded.tray.items[1] {
+            crate::model::TrayItem::Submenu { items, .. } => assert_eq!(options(&items[0]), vec!["minimal"]),
+            other => panic!("expected a submenu, got {other:?}"),
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_provider_file_can_describe_its_setup() {
+        let dir = scratch();
+        fs::create_dir_all(dir.join("providers")).unwrap();
+        fs::write(
+            dir.join("providers/my-cli.json"),
+            r#"{"id":"my-cli","name":"My CLI","tile":"MC","color":"1, 2, 3","reader":"command",
+                "command":{"program":"my-cli"},"map":{"windows":[]},"setup":{"install":"Install my-cli.","login":"Run my-cli login."}}"#,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        let mine = loaded.providers.iter().find(|p| p.id == "my-cli").unwrap();
+        assert_eq!(mine.setup.as_ref().and_then(|s| s.login.clone()).as_deref(), Some("Run my-cli login."));
+        let shipped = loaded.providers.iter().find(|p| p.id == "claude-code").unwrap();
+        assert!(shipped.setup.as_ref().and_then(|s| s.login.clone()).is_some());
         let _ = fs::remove_dir_all(&dir);
     }
 

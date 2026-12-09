@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { Strings } from "../locale/en";
-import type { Model, Settings as SettingsData } from "../types";
+import type { CatalogEntry, Model, Settings as SettingsData, Snapshot } from "../types";
 import { Widget } from "./Widget";
 
 const INTERVALS = [5, 10, 15, 30, 60, 120];
@@ -15,10 +15,41 @@ export function Settings({ model, strings }: Props) {
   const [portsText, setPortsText] = useState("");
   const [portsError, setPortsError] = useState<string | null>(null);
   const portsKey = snapshot?.settings.bridge.ports.join(",") ?? "";
+  const [openProvider, setOpenProvider] = useState<string | null>(
+    () => new URLSearchParams(window.location.search).get("provider"),
+  );
 
   useEffect(() => {
     setPortsText(portsKey);
   }, [portsKey]);
+
+  // The widget asks for a provider's setup while this window is already open.
+  useEffect(() => {
+    if (!model.desktop) return;
+    let off = () => {};
+    let stop = false;
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<string>("focus-provider", (event) => setOpenProvider(event.payload)).then(
+        (unlisten) => {
+          if (stop) unlisten();
+          else off = unlisten;
+        },
+        (err) => console.error("[settings] could not listen for focus-provider:", err),
+      ),
+    );
+    return () => {
+      stop = true;
+      off();
+    };
+  }, [model.desktop]);
+
+  const ready = Boolean(snapshot);
+  useEffect(() => {
+    if (!openProvider || !ready) return;
+    const node = document.getElementById(`provider-${openProvider}`);
+    node?.scrollIntoView({ block: "start" });
+    node?.querySelector<HTMLElement>("button.provider-toggle")?.focus({ preventScroll: true });
+  }, [openProvider, ready]);
 
   if (model.error && !snapshot) {
     return (
@@ -73,6 +104,7 @@ export function Settings({ model, strings }: Props) {
         </section>
       ) : null}
       {model.error ? <p className="notice">⚠ {model.error}</p> : null}
+      {model.actionError ? <p className="notice">⚠ {model.actionError}</p> : null}
 
       <section className="group">
         <h2 className="section-label">{strings.appearance}</h2>
@@ -86,7 +118,7 @@ export function Settings({ model, strings }: Props) {
         <div className="row">
           <span>{strings.layout}</span>
           <div className="choices">
-            {(["compact", "cards", "minimal"] as const).map((layout) => (
+            {(["compact", "minimal"] as const).map((layout) => (
               <button
                 key={layout}
                 type="button"
@@ -94,7 +126,7 @@ export function Settings({ model, strings }: Props) {
                 aria-pressed={settings.layout === layout}
                 onClick={() => update({ ...settings, layout })}
               >
-                {layout === "compact" ? strings.layoutCompact : layout === "cards" ? strings.layoutCards : strings.layoutMinimal}
+                {layout === "compact" ? strings.layoutCompact : strings.layoutMinimal}
               </button>
             ))}
           </div>
@@ -198,19 +230,25 @@ export function Settings({ model, strings }: Props) {
           </select>
         </div>
         <label className="row">
-          <span>{strings.margin}</span>
+          <span>
+            {strings.margin} <span className="muted">({strings.marginUnit})</span>
+          </span>
           <input
             className="field"
             type="number"
             min={0}
             max={200}
+            disabled={settings.window.dock === "free"}
             value={settings.window.margin}
             aria-label={strings.margin}
-            onChange={(event) =>
-              update({ ...settings, window: { ...settings.window, margin: Number(event.target.value) } })
-            }
+            onChange={(event) => {
+              const margin = Math.round(Number(event.target.value));
+              if (!Number.isFinite(margin) || margin < 0 || margin > 200) return;
+              update({ ...settings, window: { ...settings.window, margin } });
+            }}
           />
         </label>
+        <p className="help muted foot">{settings.window.dock === "free" ? strings.marginFree : strings.marginHelp}</p>
         <Toggle label={strings.alwaysOnTop} checked={settings.window.alwaysOnTop} onChange={(alwaysOnTop) => update({ ...settings, window: { ...settings.window, alwaysOnTop } })} />
         <Toggle label={strings.lockPosition} checked={settings.window.lockPosition} onChange={(lockPosition) => update({ ...settings, window: { ...settings.window, lockPosition } })} />
         <Toggle label={strings.clickThrough} checked={settings.window.clickThrough} onChange={(clickThrough) => update({ ...settings, window: { ...settings.window, clickThrough } })} />
@@ -311,35 +349,49 @@ export function Settings({ model, strings }: Props) {
         )}
       </section>
 
-      <section className="group">
+      <section className="group" id="providers">
         <h2 className="section-label">{strings.providersSection}</h2>
         {snapshot.catalog.map((provider) => {
           const visible = settings.providers.includes(provider.id);
+          const open = openProvider === provider.id;
           return (
-            <div className="provider-edit" key={provider.id}>
-              <input
-                type="checkbox"
-                checked={visible}
-                aria-label={strings.showProvider(provider.name)}
-                onChange={(event) => {
-                  const providers = event.target.checked
-                    ? [...settings.providers, provider.id]
-                    : settings.providers.filter((id) => id !== provider.id);
-                  update({ ...settings, providers });
-                }}
-              />
-              <span>
-                {provider.name}
-                {!provider.installed ? <span className="muted foot"> · {strings.notInstalled}</span> : null}
-              </span>
-              <span className="choices">
-                <button type="button" className="choice" aria-label={strings.moveUp(provider.name)} onClick={() => move(settings, provider.id, -1, update)}>
-                  ↑
+            <div className="provider-block" id={`provider-${provider.id}`} key={provider.id} data-open={open ? "true" : "false"}>
+              <div className="provider-edit">
+                <input
+                  type="checkbox"
+                  checked={visible}
+                  aria-label={strings.showProvider(provider.name)}
+                  onChange={(event) => {
+                    const providers = event.target.checked
+                      ? [...settings.providers, provider.id]
+                      : settings.providers.filter((id) => id !== provider.id);
+                    update({ ...settings, providers });
+                  }}
+                />
+                <button
+                  type="button"
+                  className="provider-toggle link"
+                  aria-expanded={open}
+                  aria-controls={`provider-setup-${provider.id}`}
+                  title={strings.setupToggle(provider.name)}
+                  onClick={() => setOpenProvider(open ? null : provider.id)}
+                >
+                  <span className="chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>
+                  {provider.name}
+                  {!provider.installed ? <span className="muted foot"> · {strings.notInstalled}</span> : null}
                 </button>
-                <button type="button" className="choice" aria-label={strings.moveDown(provider.name)} onClick={() => move(settings, provider.id, 1, update)}>
-                  ↓
-                </button>
-              </span>
+                <span className="choices">
+                  <button type="button" className="choice" aria-label={strings.moveUp(provider.name)} onClick={() => move(settings, provider.id, -1, update)}>
+                    ↑
+                  </button>
+                  <button type="button" className="choice" aria-label={strings.moveDown(provider.name)} onClick={() => move(settings, provider.id, 1, update)}>
+                    ↓
+                  </button>
+                </span>
+              </div>
+              {open ? (
+                <ProviderSetupPanel provider={provider} snapshot={snapshot} model={model} strings={strings} update={update} />
+              ) : null}
             </div>
           );
         })}
@@ -357,6 +409,73 @@ export function Settings({ model, strings }: Props) {
         </div>
         {model.desktopNote ? <p className="muted foot">{strings.desktopOnly}</p> : null}
       </section>
+    </div>
+  );
+}
+
+function ProviderSetupPanel({
+  provider,
+  snapshot,
+  model,
+  strings,
+  update,
+}: {
+  provider: CatalogEntry;
+  snapshot: Snapshot;
+  model: Model;
+  strings: Strings;
+  update: (next: SettingsData) => void;
+}) {
+  const settings = snapshot.settings;
+  const color = snapshot.providers.find((item) => item.id === provider.id)?.color;
+  const now = snapshot.demo
+    ? strings.setupSourceDemo
+    : snapshot.bridge.connected
+      ? strings.setupSourceBridge(snapshot.bridge.label ?? "AgenticOS")
+      : strings.setupSourceNone;
+  const program = provider.program ?? provider.id;
+  const usage = provider.links?.usage;
+  return (
+    <div
+      className="provider-setup"
+      id={`provider-setup-${provider.id}`}
+      style={color ? ({ "--flow-rgb": color } as CSSProperties) : undefined}
+    >
+      <p className="kicker">{strings.setupTitle}</p>
+      <p>
+        <span className="setup-label">{strings.setupNow}</span> {now}
+      </p>
+      <p className="kicker">{strings.setupWaysTitle}</p>
+      <ol className="setup-steps">
+        <li>{strings.setupWayBridge}</li>
+        <li>{provider.reader === "command" ? strings.setupWayCommand(program) : strings.setupWayCli(program)}</li>
+      </ol>
+      {provider.setup?.install ? (
+        <p>
+          <span className="setup-label">{strings.setupInstall}</span> {provider.setup.install}
+        </p>
+      ) : null}
+      {provider.setup?.login ? (
+        <p>
+          <span className="setup-label">{strings.setupLogin}</span> {provider.setup.login}
+        </p>
+      ) : null}
+      <p className="muted foot">{strings.setupFile(provider.id)}</p>
+      <div className="actions">
+        {snapshot.demo ? (
+          <button type="button" className="choice" onClick={() => update({ ...settings, demo: false })}>
+            {strings.setupDemoOff}
+          </button>
+        ) : null}
+        {usage ? (
+          <button type="button" className="choice" onClick={() => model.openProviderLink(provider.id, "usage")}>
+            {strings.openUsagePage}
+          </button>
+        ) : null}
+        <button type="button" className="choice" onClick={model.openConfig}>
+          {strings.openConfig}
+        </button>
+      </div>
     </div>
   );
 }

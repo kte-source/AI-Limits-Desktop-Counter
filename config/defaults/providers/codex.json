@@ -5,6 +5,14 @@
   "tile": "OA",
   "color": "25, 158, 112",
   "reader": "builtin:codex",
-  "command": { "program": "codex", "paths": [], "env": {} },
-  "timeoutSeconds": 20
+  "command": {
+    "program": "codex",
+    "paths": [],
+    "env": {}
+  },
+  "timeoutSeconds": 20,
+  "setup": {
+    "install": "Codex CLI, for example with npm install -g @openai/codex",
+    "login": "Open a terminal, run codex login and sign in with your ChatGPT account."
+  }
 }

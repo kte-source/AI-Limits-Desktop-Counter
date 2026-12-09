@@ -117,6 +117,22 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- 2026-12-09, `claude/project-thread-fe7f2y` (pushed, not merged): fixes from the owner's
+  first Windows test with demo data. Right-click on the widget opens the tray menu; compact
+  and minimal name each window next to its percent ("5h", "Week"); the `cards` layout is
+  removed (old settings load as compact, old tray menus drop the option); thin
+  accent-colored scrollbars; resize handles drawn in the transparent border (12 px edges,
+  18 px corners, resize cursors); clicking a provider's name opens settings at its setup
+  steps (source now, AgenticOS, direct CLI marked "not built yet", install and login text
+  from the new optional `setup` in provider files, usage link); "Margin" is now "Gap from
+  screen edge", equals the visible gap (the 8 px border is subtracted) and is disabled
+  while Dock is Free. Checked here: typecheck, build, `cargo test --workspace` (31),
+  Playwright checks and screenshots, and the real app under Xvfb on Linux (right-click
+  menu shows the tray items, a corner drag resized the window, a name click opened
+  settings at that provider, top-left dock with gap 12 put the panel 12 px from the edge,
+  an old `cards` setting loaded as compact). **Untested on Windows:** the context menu on
+  the transparent window, resize handles and cursors in WebView2, the dock gap at other
+  DPI scales.
 - `build-261208.4` (merged into `main` at the owner's request), `claude/project-thread-nxd620`: update from a script, the same as AgenticOS and
   RPG-Narrator. `Update-Stable.cmd` (main), `Update-Dev.cmd` (dev) and
   `Update-Test-Branch.cmd` (pick a branch; merged ones hidden) run `scripts/update.mjs`:

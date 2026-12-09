@@ -94,6 +94,9 @@
   --line: rgba(var(--accent-rgb), 0.14);
   --line-strong: rgba(var(--accent-rgb), 0.34);
   --line-neutral: rgba(255, 255, 255, 0.07);
+  --scroll-thumb: rgba(var(--accent-rgb), 0.28);
+  --scroll-thumb-hover: rgba(var(--accent-rgb), 0.5);
+  --resize-hover: rgba(var(--accent-rgb), 0.12);
   --panel: linear-gradient(180deg, rgba(var(--panel-rgb), calc(0.78 * var(--glass))), rgba(var(--panel-rgb), calc(0.56 * var(--glass))));
 }
 
@@ -284,4 +287,14 @@ html[data-view="settings"] {
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
+}
+
+/* Scrollbars in the panel's colors: a thin accent thumb on a transparent track, so an
+   overflowing widget or settings page does not show the system's grey bar. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+*:hover {
+  scrollbar-color: var(--scroll-thumb-hover) transparent;
 }

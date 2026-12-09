@@ -30,10 +30,15 @@ impl Dock {
 }
 
 /// Top-left of the window. `margin` and sizes are in the same pixel space as `work`.
+///
+/// `margin` is the gap between the work area's edge and the window's edge. It may be
+/// negative: the widget window has an invisible border (for the resize handles) around
+/// its visible panel, so a docked window is pushed that far past the work area's edge to
+/// make the gap the user set the gap they see. A window never goes further out than that.
 pub fn dock_position(work: Rect, win_w: i32, win_h: i32, margin: i32, dock: Dock) -> (i32, i32) {
     let win_w = win_w.max(1);
     let win_h = win_h.max(1);
-    let margin = margin.max(0);
+    let slack = (-margin).max(0);
     let (mut x, mut y) = match dock {
         Dock::Free | Dock::TopLeft => (work.x + margin, work.y + margin),
         Dock::TopRight => (work.x + work.w - win_w - margin, work.y + margin),
@@ -43,15 +48,17 @@ pub fn dock_position(work: Rect, win_w: i32, win_h: i32, margin: i32, dock: Dock
             work.y + work.h - win_h - margin,
         ),
     };
-    let max_x = work.x + work.w - win_w;
-    let max_y = work.y + work.h - win_h;
-    if max_x >= work.x {
-        x = x.clamp(work.x, max_x);
+    let max_x = work.x + work.w - win_w + slack;
+    let max_y = work.y + work.h - win_h + slack;
+    let min_x = work.x - slack;
+    let min_y = work.y - slack;
+    if max_x >= min_x {
+        x = x.clamp(min_x, max_x);
     } else {
         x = work.x;
     }
-    if max_y >= work.y {
-        y = y.clamp(work.y, max_y);
+    if max_y >= min_y {
+        y = y.clamp(min_y, max_y);
     } else {
         y = work.y;
     }
@@ -76,6 +83,13 @@ mod tests {
             dock_position(work, 300, 200, 12, Dock::BottomRight),
             (698, 608)
         );
+    }
+
+    #[test]
+    fn a_negative_margin_hides_the_invisible_border_past_the_edge() {
+        let work = screen();
+        assert_eq!(dock_position(work, 300, 200, -8, Dock::TopLeft), (2, 12));
+        assert_eq!(dock_position(work, 300, 200, -8, Dock::BottomRight), (718, 628));
     }
 
     #[test]
