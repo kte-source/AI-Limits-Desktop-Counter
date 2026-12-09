@@ -66,6 +66,9 @@ try {
     const box = await page.locator(".panel").evaluate((el) => ({ over: el.scrollHeight - el.clientHeight, wide: el.scrollWidth - el.clientWidth }));
     if (box.over > 1) throw new Error(`${layout} at its fit height still scrolls by ${box.over}`);
     if (box.wide > 0) throw new Error(`${layout} at ${width} px overflows sideways by ${box.wide}`);
+    // A model group's name is one line high, with no gap under it.
+    const name = await page.locator('[data-provider="antigravity"] .group-name').boundingBox();
+    if (!name || name.height > 24) throw new Error(`${layout} group name is ${name?.height} px high`);
     await page.screenshot({ path: `${out}/fit-${layout}-${width}.png` });
   }
   // The minimize button is next to Refresh and the dock button.

@@ -118,6 +118,11 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261210.3` (merged into `main` under the owner's standing "push to main" rule),
+  `claude/project-thread-g7kpjm`: in compact, a model group's name left a tall gap under
+  it on Windows (its 7em flex basis became its height in the column). Fixed, and the
+  Playwright fit check now fails when a group name is taller than one line. **Untested
+  on Windows.**
 - `build-261210.2` (merged into `main` under the owner's standing "push to main" rule),
   `claude/project-thread-g7kpjm`: the owner's screenshots showed Google's extra model
   group ("Claude and GPT models · 5h …") running off the right edge in minimal, and empty
