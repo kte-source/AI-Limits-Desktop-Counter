@@ -4,8 +4,8 @@ How the built-in providers read "what is left". Everything goes through the offi
 the user is already logged into; we never open a CLI's token or credential files (rule 3).
 All examples use **invented values**.
 
-These readers already exist in the owner's AgenticOS (plain Node). Stage 2 ports their
-logic to Rust. The "confirmed" notes say what AgenticOS saw on Windows.
+The Rust readers follow this contract. The "confirmed" notes say what AgenticOS saw on
+Windows; this repository's tests use the invented samples below, not a live account.
 
 Common rules for every reader:
 
@@ -117,9 +117,9 @@ The answer varies; accept, in this order:
 - `creditUsagePercent` with `currentPeriod`/`billingCycle` (`start`, `end`) as the weekly
   window; an active period with the percent omitted means 0%.
 - Plan: `subscription_tier_display`, `subscription_tier`, `plan_type`.
-- **Money (likely, unverified):** `onDemandUsed.val` / `onDemandCap.val` and
-  `usage.totalUsed.val` / `monthlyLimit.val` look like amounts. Stage 2 must confirm the
-  unit (dollars or cents) on real output before showing them as money.
+- **Not shown as money:** `onDemandUsed.val` / `onDemandCap.val` and
+  `usage.totalUsed.val` / `monthlyLimit.val` look like amounts, but the unit (dollars or
+  cents) is not confirmed. This build does not display them.
 
 ## AgenticOS bridge
 
@@ -138,6 +138,28 @@ When AgenticOS is open, the widget does not spawn the CLIs. It polls
 Money is mapped only from a `money` array, or from a `spend_limit` window that itself
 contains `currency` and either `balance` or both `spent` and `limit`. A used-percent
 without those amounts stays a percent window, not a dollar row.
+
+## What this build shows
+
+- Claude: percent lines become windows. "Current session" is the 5-hour window, "Current
+  week (all models)" is the week, and "Current week (family)" is an extra week labeled
+  "Week · family" using the family text from the line. A reset clock is interpreted in the
+  named zone. "Estimated cost" with no "% used" is "no subscription": the row stays on
+  that message and is not retried until a manual refresh. No spend line is invented.
+- Codex: `usedPercent` and `windowDurationMins` (300 → 5 hours, 10080 → week). `planType`
+  is title-cased. Credits become money only when the payload has a currency string plus a
+  balance, or spent and a limit.
+- Antigravity: `remaining_fraction` is what is left, so used is one minus that.
+  `gemini-5h` and `gemini-weekly` are the standard windows. Other buckets use the group
+  name. No money.
+- Grok: the three shapes above. On-demand and monthly totals are not shown as money.
+- A generic `command` provider runs `command.args`, parses stdout as JSON, and maps it
+  with the JSON pointers in `map`. A missing `map` is a visible message, not a crash.
+- A missing program is "not installed" (hidden in the widget, noted in settings). Timeout,
+  a non-zero exit, and "not logged in" keep the last good windows and mark them stale.
+  "No subscription" clears the windows.
+- Demo mode, and a connected AgenticOS bridge, skip the CLIs. The last CLI readings sit
+  in `cache.json` in the user config folder and are drawn immediately on the next launch.
 
 ## Not covered
 

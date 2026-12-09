@@ -145,7 +145,7 @@ try {
   await page.waitForURL(/view=settings/);
   await page.locator("#provider-setup-codex").waitFor();
   await page.getByText("codex login", { exact: false }).waitFor();
-  await page.getByText("not built yet", { exact: false }).waitFor();
+  await page.getByText("runs the codex command itself", { exact: false }).waitFor();
   await page.setViewportSize({ width: 560, height: 780 });
   await page.locator("#provider-codex").scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${out}/provider-setup.png` });

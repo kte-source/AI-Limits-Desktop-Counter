@@ -432,7 +432,9 @@ function ProviderSetupPanel({
     ? strings.setupSourceDemo
     : snapshot.bridge.connected
       ? strings.setupSourceBridge(snapshot.bridge.label ?? "AgenticOS")
-      : strings.setupSourceNone;
+      : snapshot.source === "cli"
+        ? strings.setupSourceCli(provider.program ?? provider.id)
+        : strings.setupSourceNone;
   const program = provider.program ?? provider.id;
   const usage = provider.links?.usage;
   return (

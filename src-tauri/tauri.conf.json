@@ -36,6 +36,9 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "publisher": "kte-source",
+    "shortDescription": "Shows what is left of AI subscription limits",
+    "longDescription": "A small always-on-top widget for the 5-hour and weekly windows of Claude Code, Codex, Antigravity, Grok, and any provider added through a config file.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

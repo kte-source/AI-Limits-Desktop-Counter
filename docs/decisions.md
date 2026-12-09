@@ -154,3 +154,38 @@ A synchronous `#[tauri::command]` runs on the main thread; building a webview wi
 it deadlocks on Windows (the provider click froze the app). Every command that may open a
 window is `#[tauri::command(async)]`, and a source test (`src-tauri/tests/sync_commands.rs`)
 fails when a synchronous command calls `open_settings*` or `WebviewWindowBuilder`.
+
+## 2026-12-09: CLI readers, a scheduler, and a user-folder cache
+
+Stage 2 reads Claude Code, Codex, Antigravity, and Grok through the official CLI commands
+in `docs/limit-sources.md`, plus a generic command provider mapped with JSON pointers.
+The parsers are pure and tested with invented fixtures. The shell starts each process
+hidden and writes the full output to the user log. The first paint answers from
+memory (cached rows included) and CLIs run only in the background thread, so a CLI
+timeout cannot freeze the window. A background pass runs a
+provider when it is due. Failures retry after 1 and 3 minutes, then follow the interval
+while automatic refresh is on. "No subscription" is held until a manual refresh. Demo
+mode and a connected bridge skip the CLIs. The last row, including the next due time, is
+stored in `cache.json` in the user config folder.
+
+## 2026-12-09: Money needs a currency, and Grok on-demand amounts stay hidden
+
+Codex credits are shown only when the payload includes a currency string plus a balance
+or both spent and a limit. Grok's on-demand and monthly totals are not shown, because
+the unit is not confirmed. Claude's "Estimated cost" text is the no-subscription signal,
+not a dollar row. Nothing is estimated from tokens.
+
+## 2026-12-09: Two built-in layouts, no layout file
+
+`compact` and `minimal` (`cards` was removed after the first Windows test) are the whole set.
+`docs/configuration.md` had mentioned `layouts/*.json` for stage 3 without a schema, so
+no layout plugin was added.
+
+## 2026-12-09: Start with Windows writes the current user's Run key
+
+On Windows the shell writes or deletes the value `AI Limits Desktop Counter` under
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The command is `current_exe()`,
+quoted when the path contains a space, so a dev build and an installed build each
+register the binary that is actually running. The registry call is compiled only for
+Windows. Elsewhere the setting is saved and the log says it applies only on Windows.
+The NSIS bundle names the publisher `kte-source`. The installer stays unsigned.

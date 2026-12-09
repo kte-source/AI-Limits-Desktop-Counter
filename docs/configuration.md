@@ -1,8 +1,7 @@
 # Configuration and modding
 
 Everything a user may want to change is a plain JSON file, so people can adapt the widget
-and add features without rebuilding it. This document is the contract the app implements
-in stages 1 and 2.
+and add features without rebuilding it. This document is the contract the app implements.
 
 ## Where the files live
 
@@ -25,8 +24,11 @@ config/
   tray.json            tray menu
   providers/*.json     one file per provider (built-in or custom)
   themes/*.json        extra themes
-  layouts/*.json       extra widget layouts (stage 3)
 ```
+
+The widget layouts are the two built-in ones: `compact` (default) and `minimal`. There is no `layouts/*.json` plugin. `cache.json` in the user folder holds the
+last CLI readings and the refresh schedule. It is not a config file and it is never
+committed.
 
 ## settings.json
 
@@ -73,8 +75,12 @@ config/
   listed ports. `prefer` is `stable`, `testing` or `any`. The preferred instance wins
   when several answer; if it is down, any instance that answers is used. See
   `docs/limit-sources.md`.
-- `demo`: sample numbers. Off by default. While it is on, the bridge is not drawn.
-- `startWithWindows` is stored and not applied yet (stage 3).
+- `demo`: sample numbers. Off by default. While it is on, the bridge and the CLIs are
+  not drawn.
+- `startWithWindows`: on Windows, the app writes or removes the Run value
+  `AI Limits Desktop Counter` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+  The command is the current executable, quoted when the path contains spaces. On other
+  systems the value is saved and the log says it applies only on Windows.
 
 ## tray.json
 
@@ -193,6 +199,7 @@ a notice. Status colors cannot be overridden.
 
 ## Adding a feature that needs code
 
-Readers and tray actions are registered in one table each in the Rust backend
-(`readers::REGISTRY`, `tray::ACTIONS`). A new built-in reader or action is one module plus
-one line in that table, with tests using invented fixtures. Document it here.
+A new built-in reader is a `reader` name handled in `crates/core/src/readers/mod.rs`, a
+pure parser with invented fixtures, and a note in `docs/limit-sources.md`. A new tray
+action is a match arm in the shell (`src-tauri/src/lib.rs`) plus the action name in
+`tray.json`. Prefer a `command` provider when the data already comes out as JSON.

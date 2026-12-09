@@ -28,6 +28,7 @@ pub fn assemble(
     status: Option<&Value>,
     bridge: BridgeInfo,
     bridge_notice: Option<String>,
+    cli: &[ProviderSnapshot],
     version_label: &str,
     now: DateTime<Utc>,
 ) -> Snapshot {
@@ -50,15 +51,23 @@ pub fn assemble(
         }
     } else if bridge.connected {
         let providers = match limits {
-            Some(limits) => map_limits(limits, status.unwrap_or(&Value::Null), &config.providers, &config.settings.providers, now),
+            Some(limits) => map_limits(
+                limits,
+                status.unwrap_or(&Value::Null),
+                &config.providers,
+                &config.settings.providers,
+                now,
+            ),
             None => {
                 notices.push("AgenticOS answered, but its limits were not read".into());
                 empty_providers(config)
             }
         };
         (providers, stamp(now), "bridge")
-    } else {
+    } else if cli.is_empty() {
         (empty_providers(config), stamp(now), "none")
+    } else {
+        (from_cli(config, cli), stamp(now), "cli")
     };
     let catalog = catalog_of(config, &providers);
     Snapshot {
@@ -78,7 +87,12 @@ pub fn assemble(
 fn order_by(providers: Vec<ProviderSnapshot>, order: &[String]) -> Vec<ProviderSnapshot> {
     order
         .iter()
-        .filter_map(|id| providers.iter().find(|provider| &provider.id == id).cloned())
+        .filter_map(|id| {
+            providers
+                .iter()
+                .find(|provider| &provider.id == id)
+                .cloned()
+        })
         .collect()
 }
 
@@ -99,6 +113,25 @@ fn catalog_of(config: &AppConfig, providers: &[ProviderSnapshot]) -> Vec<Catalog
             program: provider.command.as_ref().map(|command| command.program.clone()),
             setup: provider.setup.clone(),
             links: provider.links.clone(),
+        })
+        .collect()
+}
+
+fn from_cli(config: &AppConfig, cli: &[ProviderSnapshot]) -> Vec<ProviderSnapshot> {
+    config
+        .settings
+        .providers
+        .iter()
+        .filter_map(|id| {
+            if let Some(row) = cli.iter().find(|row| &row.id == id) {
+                Some(row.clone())
+            } else {
+                config
+                    .providers
+                    .iter()
+                    .find(|provider| &provider.id == id)
+                    .map(empty_provider)
+            }
         })
         .collect()
 }
@@ -162,12 +195,17 @@ mod tests {
             None,
             BridgeInfo::disconnected(),
             None,
+            &[],
             "261208.0",
             now(),
         );
         assert_eq!(snap.source, "demo");
         assert_eq!(snap.providers.len(), 4);
-        let google = snap.providers.iter().find(|p| p.id == "antigravity").unwrap();
+        let google = snap
+            .providers
+            .iter()
+            .find(|p| p.id == "antigravity")
+            .unwrap();
         assert!((google.windows[0].used - 0.88).abs() < 0.001);
         assert_eq!(snap.as_of, "2026-01-01T10:00:00Z");
         assert!(snap.notices.is_empty(), "{:?}", snap.notices);
@@ -183,11 +221,90 @@ mod tests {
             None,
             BridgeInfo::disconnected(),
             None,
+            &[],
             "261208.0",
             now(),
         );
         assert_eq!(snap.source, "none");
-        assert!(snap.providers.iter().all(|p| p.windows.is_empty() && p.issue.is_none()));
+        assert!(snap
+            .providers
+            .iter()
+            .all(|p| p.windows.is_empty() && p.issue.is_none()));
         assert_eq!(snap.providers.len(), 4);
+    }
+
+    #[test]
+    fn cli_rows_show_when_the_bridge_is_down_and_demo_is_off() {
+        let config = config();
+        let mut row = empty_row();
+        row.windows.push(crate::model::WindowReading {
+            id: "five_hour".into(),
+            label: "5 h window".into(),
+            used: 0.5,
+            resets_at: None,
+        });
+        let snap = assemble(
+            &config,
+            None,
+            None,
+            None,
+            BridgeInfo::disconnected(),
+            None,
+            &[row],
+            "261208.0",
+            now(),
+        );
+        assert_eq!(snap.source, "cli");
+        assert!((snap.providers[0].windows[0].used - 0.5).abs() < 0.001);
+
+        let mut demo_config = config.clone();
+        demo_config.settings.demo = true;
+        let demo = assemble(
+            &demo_config,
+            Some(&embedded_demo()),
+            None,
+            None,
+            BridgeInfo::disconnected(),
+            None,
+            &[],
+            "261208.0",
+            now(),
+        );
+        assert_eq!(demo.source, "demo");
+
+        let mut info = BridgeInfo::disconnected();
+        info.connected = true;
+        let bridged = assemble(
+            &config,
+            None,
+            Some(&json!({})),
+            Some(&json!({})),
+            info,
+            None,
+            &[empty_row()],
+            "261208.0",
+            now(),
+        );
+        assert_eq!(bridged.source, "bridge");
+        assert!(bridged
+            .providers
+            .iter()
+            .all(|provider| provider.windows.is_empty()));
+    }
+
+    fn empty_row() -> ProviderSnapshot {
+        ProviderSnapshot {
+            id: "claude-code".into(),
+            name: "Anthropic".into(),
+            tile: "AN".into(),
+            color: "1, 2, 3".into(),
+            plan: None,
+            updated_at: None,
+            windows: Vec::new(),
+            money: Vec::new(),
+            issue: None,
+            stale: false,
+            installed: true,
+        }
     }
 }
