@@ -117,6 +117,14 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261209.2` (merged into `main` at the owner's request), `claude/project-thread-y76w5p`:
+  the owner reported that clicking a provider opened the settings window and then the whole
+  app hung. Cause: `open_provider_setup` was a synchronous Tauri command, which runs on the
+  main thread, and creating a webview window there deadlocks on Windows. It is now `async`;
+  a failed settings window shows a notice and a log line instead of being ignored, and
+  `src-tauri/tests/sync_commands.rs` fails if a synchronous command opens a window. Checked
+  here: `cargo test --workspace` (the new test fails on the old code). **Untested on
+  Windows**; Linux never showed the hang.
 - `build-261209.1` (merged into `main` at the owner's request), `claude/update-any-key`: the
   update scripts end with "Press any key to close." (one key press, like `pause` in
   `Setup.cmd`) instead of waiting for Enter. Checked on Linux in a pseudo-terminal.
