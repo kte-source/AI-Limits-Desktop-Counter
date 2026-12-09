@@ -43,7 +43,9 @@ committed.
     "scale": 1.0,
     "opacity": 0.9,
     "clickThrough": false,
-    "showHeader": true
+    "showHeader": true,
+    "taskbarDock": false,
+    "taskbarPlace": "on-taskbar"
   },
   "refresh": { "enabled": true, "intervalMinutes": 15, "onStart": true, "startRetriesMinutes": [1, 3] },
   "layout": "compact",
@@ -65,6 +67,18 @@ committed.
   a docked widget's panel and the work area's edges. The window has an invisible 8 px
   border around the panel for the resize handles; the app moves the window past the edge
   by that much, so the gap you see is the gap you set. Ignored while `dock` is `free`.
+- `taskbarDock` (the dock button next to Refresh, and "Dock to the taskbar" in the tray):
+  the widget becomes one line at the bottom of the screen with every provider's windows.
+  Undocking brings back the window's previous size, position and `dock`, which stay in
+  `window.json` while the bar is shown. Dragging the bar moves it sideways only; its ends
+  resize it. Its spot per place is kept in `taskbar.json` in the config folder.
+- `taskbarPlace`: `on-taskbar` puts the bar over the empty part of the Windows taskbar
+  (by default left of a centered taskbar's icons, after the Widgets button); Windows 11 has
+  no API for taskbar widgets, so it is a topmost window that the app keeps above the
+  taskbar and steps behind full-screen apps. `above-taskbar` is a strip the width of the
+  work area just above the taskbar; it covers the bottom of maximized windows. Without a
+  taskbar along the bottom edge (auto-hide, or a taskbar on another edge), `on-taskbar`
+  falls back to `above-taskbar` and the log says so.
 - `layout`: `compact` (bars with the window name and percent left) or `minimal` (window
   names and numbers only). The `cards` layout of earlier builds was removed; a file that
   still says `cards` loads as `compact` and the log says so.
@@ -98,6 +112,7 @@ The tray menu is data. Items are shown in order.
     { "type": "toggle", "label": "Lock position", "setting": "window.lockPosition" },
     { "type": "choice", "label": "Dock", "setting": "window.dock",
       "options": ["top-left", "top-right", "bottom-left", "bottom-right", "free"] },
+    { "type": "toggle", "label": "Dock to the taskbar", "setting": "window.taskbarDock" },
     { "type": "choice", "label": "Layout", "setting": "layout", "options": ["compact", "minimal"] },
     { "type": "separator" },
     { "type": "action", "label": "Settings…", "action": "open-settings" },

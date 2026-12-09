@@ -8,7 +8,9 @@
     "scale": 1.0,
     "opacity": 0.92,
     "clickThrough": false,
-    "showHeader": true
+    "showHeader": true,
+    "taskbarDock": false,
+    "taskbarPlace": "on-taskbar"
   },
   "refresh": {
     "enabled": true,

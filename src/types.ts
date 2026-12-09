@@ -43,6 +43,9 @@ export interface WindowSettings {
   opacity: number;
   clickThrough: boolean;
   showHeader: boolean;
+  /** The dock button: a one-line bar at the bottom of the screen. */
+  taskbarDock: boolean;
+  taskbarPlace: "on-taskbar" | "above-taskbar";
 }
 
 export interface RefreshSettings {
@@ -147,5 +150,7 @@ export interface Model {
   runProviderSetup: (id: string, step: SetupStep) => Promise<string | null>;
   /** Starts resizing the window from an edge or corner. */
   startResize: (direction: ResizeEdge) => void;
+  /** Moves the docked bar sideways: `dx` is physical pixels since the drag started. */
+  dragBar: (phase: "start" | "move" | "end", dx: number) => void;
   desktopNote: string | null;
 }

@@ -22,7 +22,7 @@ pub use config::{
     config_dir_from, copy_missing, dir_stamp, export_embedded, load_config, repo_defaults_dir,
     save_settings, user_config_dir, AppConfig,
 };
-pub use dock::{dock_position, Dock, Rect};
+pub use dock::{bar_rect, bottom_taskbar, dock_position, BarPlace, BarSpot, Dock, Rect, STRIP_HEIGHT};
 pub use model::*;
 pub use readers::{child_path, locate_program, read_provider, set_extra_path, ReadReport};
 pub use schedule::{after_failure, after_success, due, slot_at_start, Slot};

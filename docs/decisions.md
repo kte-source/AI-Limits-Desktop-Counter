@@ -217,3 +217,21 @@ adds the user and machine PATH from the registry before each CLI read and setup 
 passes the combined PATH to the child. A `command.paths` entry may also name the program
 file itself (the shipped `%USERPROFILE%\.local\bin\claude.exe` was treated as a folder
 and never matched).
+
+## 2026-12-10: The dock button draws a topmost bar over the taskbar
+
+The owner asked for a dock button next to Refresh that puts the limits on the Windows
+taskbar, or in a long line just above it. Windows 11 removed deskbands, and there is no
+public API for third-party taskbar widgets. Making the window a child of Explorer's
+taskbar (what TrafficMonitor does) ties a WebView2 window to another process's window and
+its transparency, which is fragile and breaks when Explorer restarts. So the bar is our
+own frameless topmost window placed over the taskbar's empty part (the strip of the
+monitor below its work area, left of a centered taskbar's icons by default). Windows
+brings the taskbar back above topmost windows when it is clicked, so a 250 ms poll on
+Windows puts the bar back on top when a taskbar window sits above it, and steps it behind
+a full-screen foreground window. Above-the-taskbar is a work-area-wide strip that does not
+reserve space (no app bar registration), so it covers the bottom of maximized windows.
+Without a bottom taskbar the bar falls back to that strip. The free window's placement in
+`window.json` is not touched while docked, so undocking restores it; the bar's own spot is
+in `taskbar.json`. The bar is dragged sideways by the page (`drag_bar`), not by the
+system's window drag, so it cannot leave its row.

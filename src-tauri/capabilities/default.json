@@ -18,6 +18,7 @@
     "allow-show-menu",
     "allow-open-provider-setup",
     "allow-open-provider-link",
-    "allow-run-provider-setup"
+    "allow-run-provider-setup",
+    "allow-drag-bar"
   ]
 }

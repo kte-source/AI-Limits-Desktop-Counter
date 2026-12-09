@@ -37,3 +37,20 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
       `src-tauri/target/release/ai-limits-desktop-counter.exe` and an NSIS installer under
       `src-tauri/target/release/bundle/nsis/`. Install, launch from a desktop shortcut to
       that exe, then uninstall. SmartScreen is expected while the installer is unsigned.
+
+## Dock to the taskbar
+
+- [ ] The dock button (⇲, next to Refresh) turns the widget into one line. With a centered
+      Windows 11 taskbar it sits over the taskbar's empty part, left of the icons and right
+      of the Widgets button, without covering Start or a pinned icon. Undock (⇱) brings
+      back the previous size, position and corner.
+- [ ] Clicking the taskbar, Start or a pinned icon: the bar comes back above the taskbar
+      within a quarter of a second and does not flicker while the taskbar has focus.
+- [ ] A full-screen video or game covers the bar; leaving full screen shows it again.
+- [ ] Dragging the bar moves it sideways only and it stays on the taskbar row; pulling its
+      left or right end resizes it. After a restart it comes back where it was left.
+- [ ] Settings → Docked bar → Above the taskbar: a full-width strip just above the
+      taskbar. With an auto-hidden taskbar, "On the taskbar" falls back to that strip and
+      `log.txt` says so.
+- [ ] At 125 % and 150 % display scale the bar is as high as the taskbar and its text fits.
+- [ ] No console window flashes while the bar is shown.

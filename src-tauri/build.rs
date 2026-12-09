@@ -13,6 +13,7 @@ fn main() {
                 "open_provider_setup",
                 "open_provider_link",
                 "run_provider_setup",
+                "drag_bar",
             ]),
         ),
     )

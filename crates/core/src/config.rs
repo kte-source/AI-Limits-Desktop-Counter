@@ -620,6 +620,8 @@ fn hard_settings() -> Settings {
             opacity: 0.92,
             click_through: false,
             show_header: true,
+            taskbar_dock: false,
+            taskbar_place: "on-taskbar".into(),
         },
         refresh: RefreshSettings {
             enabled: true,

@@ -254,6 +254,25 @@ export function Settings({ model, strings }: Props) {
         <Toggle label={strings.clickThrough} checked={settings.window.clickThrough} onChange={(clickThrough) => update({ ...settings, window: { ...settings.window, clickThrough } })} />
         <p className="help muted foot">{strings.clickThroughNote}</p>
         <Toggle label={strings.showHeader} checked={settings.window.showHeader} onChange={(showHeader) => update({ ...settings, window: { ...settings.window, showHeader } })} />
+        <Toggle label={strings.dockBar} checked={settings.window.taskbarDock} onChange={(taskbarDock) => update({ ...settings, window: { ...settings.window, taskbarDock } })} />
+        <label className="row">
+          <span>{strings.taskbarPlace}</span>
+          <select
+            className="field"
+            aria-label={strings.taskbarPlace}
+            value={settings.window.taskbarPlace}
+            onChange={(event) =>
+              update({
+                ...settings,
+                window: { ...settings.window, taskbarPlace: event.target.value as SettingsData["window"]["taskbarPlace"] },
+              })
+            }
+          >
+            <option value="on-taskbar">{strings.taskbarPlaceOn}</option>
+            <option value="above-taskbar">{strings.taskbarPlaceAbove}</option>
+          </select>
+        </label>
+        <p className="help muted foot">{strings.taskbarPlaceHelp}</p>
         <Toggle label={strings.startWithWindows} checked={settings.startWithWindows} onChange={(startWithWindows) => update({ ...settings, startWithWindows })} />
         <p className="help muted foot">{strings.startWithWindowsNote}</p>
       </section>
