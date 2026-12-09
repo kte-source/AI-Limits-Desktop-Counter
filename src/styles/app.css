@@ -185,6 +185,8 @@ button { cursor: pointer; }
 }
 .minimal-group .minimal-numbers { flex: 0 1 auto; max-width: 100%; }
 .window-group { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+/* In a column the 7em basis of .group-name would become its height. */
+.window-group .group-name { flex: none; }
 
 /* Docked bar: one line at the bottom of the screen. The window is exactly the bar, so the
    shell has no transparent border; the end handles sit over the bar's ends. */
