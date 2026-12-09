@@ -216,4 +216,13 @@ button { cursor: pointer; }
 .setup-steps { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; line-height: 1.45; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions .choice { background: rgba(0, 0, 0, 0.28); }
+.actions .choice.primary {
+  border-color: rgba(var(--flow-rgb, var(--accent-rgb)), 0.7);
+  background: rgba(var(--flow-rgb, var(--accent-rgb)), 0.18);
+  color: var(--text-1);
+}
+.actions .choice:disabled { opacity: 0.5; cursor: progress; }
+.setup-command { color: var(--text-3); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.setup-status { color: var(--st-good); }
+.setup-status.error { color: var(--st-critical); }
 .error-screen { padding: 24px; }

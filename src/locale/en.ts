@@ -110,6 +110,17 @@ export const en = {
   setupFile: (id: string) => `Change the program path, timeout or environment in providers/${id}.json in the config folder.`,
   setupDemoOff: "Turn off demo data",
   openUsagePage: "Open usage page",
+  openInstallPage: "Open install page",
+  setupInstallButton: "Install",
+  setupLoginButton: "Log in",
+  setupCheckNow: "Check now",
+  setupRuns: (command: string) => `Runs: ${command}`,
+  setupOpened: (step: "install" | "login") =>
+    step === "install"
+      ? "A terminal opened with the installer. When it finishes, click Log in."
+      : "A terminal opened for the login. Finish it in the browser, then click Check now.",
+  setupFailed: (reason: string) => `Could not start it: ${reason}`,
+  setupDesktopOnly: "Install and Log in open a terminal in the desktop app only.",
   hideProvider: "Hide",
   showProviderAction: "Show",
   setupToggle: (name: string) => `Setup for ${name}`,

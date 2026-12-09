@@ -144,11 +144,16 @@ try {
   await page.getByRole("button", { name: "How to connect OpenAI" }).click();
   await page.waitForURL(/view=settings/);
   await page.locator("#provider-setup-codex").waitFor();
-  await page.getByText("codex login", { exact: false }).waitFor();
+  await page.getByText("Runs: codex login", { exact: true }).waitFor();
+  await page.getByText("Runs: npm install -g @openai/codex", { exact: true }).waitFor();
   await page.getByText("runs the codex command itself", { exact: false }).waitFor();
-  await page.setViewportSize({ width: 560, height: 780 });
+  await page.setViewportSize({ width: 560, height: 900 });
   await page.locator("#provider-codex").scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${out}/provider-setup.png` });
+  // The browser preview cannot open a terminal: the button says so instead of failing silently.
+  await page.locator("#provider-setup-codex").getByRole("button", { name: "Log in" }).click();
+  await page.locator("#provider-setup-codex .setup-status.error").waitFor();
+  await page.screenshot({ path: `${out}/provider-setup-run.png` });
 
   await browser.close();
   if (errors.length) throw new Error(errors.join("\n"));

@@ -3,6 +3,36 @@
 /// `CREATE_NO_WINDOW`. Applied on Windows when the process is spawned.
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// `CREATE_NEW_CONSOLE`. A setup step (install, log in) runs in its own visible window.
+pub const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+
+/// The raw argument string for `cmd.exe` that opens a console which runs one command and
+/// stays open (`/k`), so the user can read the result, answer prompts and finish a login.
+///
+/// `/s` strips the outer pair of quotes, so quoted words inside keep their meaning and a
+/// `|` inside quotes is not a pipe. Characters `cmd` would still expand or that break the
+/// quoting (`"`, `%`, `!`, control characters) are refused rather than escaped.
+pub fn terminal_line(title: &str, program: &str, args: &[String]) -> Result<String, String> {
+    if program.trim().is_empty() {
+        return Err("no program to run".into());
+    }
+    for part in std::iter::once(program).chain(args.iter().map(String::as_str)) {
+        if part.chars().any(|c| matches!(c, '"' | '%' | '!') || c.is_control()) {
+            return Err(format!("unsupported character in '{part}'"));
+        }
+    }
+    let safe_title: String = title
+        .chars()
+        .map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '.') { c } else { ' ' })
+        .collect();
+    let mut inner = quote_cmd_arg(program);
+    for arg in args {
+        inner.push(' ');
+        inner.push_str(&quote_cmd_arg(arg));
+    }
+    Ok(format!("/d /s /k \"title {} & {inner}\"", safe_title.trim()))
+}
+
 pub fn quote_cmd_arg(value: &str) -> String {
     if value.is_empty() {
         return "\"\"".to_string();
@@ -61,6 +91,39 @@ mod tests {
         let (plain, same) = prepare_command("claude", &args, false);
         assert_eq!(plain, "claude");
         assert_eq!(same, args);
+    }
+
+    #[test]
+    fn a_terminal_line_quotes_words_with_spaces_and_pipes() {
+        let args: Vec<String> = ["-NoProfile", "-Command", "irm https://example.com/install.ps1 | iex"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let line = terminal_line("Install Example", "powershell", &args).unwrap();
+        assert_eq!(
+            line,
+            r#"/d /s /k "title Install Example & powershell -NoProfile -Command "irm https://example.com/install.ps1 | iex"""#
+        );
+    }
+
+    #[test]
+    fn a_terminal_line_quotes_a_program_path_with_spaces() {
+        let line = terminal_line("Log in", r"C:\Program Files\cli\my cli.exe", &["login".into()]).unwrap();
+        assert!(line.contains(r#"& "C:\Program Files\cli\my cli.exe" login""#), "{line}");
+    }
+
+    #[test]
+    fn a_terminal_line_refuses_characters_cmd_would_expand() {
+        assert!(terminal_line("x", "winget", &["%PATH%".into()]).is_err());
+        assert!(terminal_line("x", "winget", &["a\"b".into()]).is_err());
+        assert!(terminal_line("x", "winget", &["boom!".into()]).is_err());
+        assert!(terminal_line("x", "", &[]).is_err());
+    }
+
+    #[test]
+    fn a_terminal_title_cannot_inject_commands() {
+        let line = terminal_line("A & del x | y", "agy", &[]).unwrap();
+        assert!(line.starts_with(r#"/d /s /k "title A   del x   y & agy""#), "{line}");
     }
 
     #[test]

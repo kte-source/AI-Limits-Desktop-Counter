@@ -5,6 +5,7 @@ import claude from "../config/defaults/providers/claude-code.json";
 import codex from "../config/defaults/providers/codex.json";
 import antigravity from "../config/defaults/providers/antigravity.json";
 import grok from "../config/defaults/providers/grok.json";
+import { en as strings } from "./locale/en";
 import demoFile from "../config/fixtures/demo.json";
 import moneyFile from "../config/fixtures/money.json";
 import errorFile from "../config/fixtures/error.json";
@@ -166,6 +167,7 @@ function useBrowserModel(active: boolean): Model {
       const link = CATALOG.find((provider) => provider.id === id)?.links[key];
       if (link?.startsWith("https://")) window.open(link, "_blank", "noopener");
     },
+    runProviderSetup: async () => strings.setupDesktopOnly,
     startResize: () => {},
     actionError: null,
   };
@@ -301,6 +303,17 @@ function useDesktopModel(active: boolean): Model {
     },
     openProviderLink: (id, key) => {
       void action("open_provider_link", { id, key });
+    },
+    runProviderSetup: async (id, step) => {
+      const { invoke } = await import("@tauri-apps/api/core");
+      try {
+        await invoke("run_provider_setup", { id, step });
+        return null;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[widget] run_provider_setup ${id} ${step} failed:`, err);
+        return message;
+      }
     },
     startResize: (direction) => {
       void (async () => {

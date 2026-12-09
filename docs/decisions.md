@@ -189,3 +189,31 @@ quoted when the path contains a space, so a dev build and an installed build eac
 register the binary that is actually running. The registry call is compiled only for
 Windows. Elsewhere the setting is saved and the log says it applies only on Windows.
 The NSIS bundle names the publisher `kte-source`. The installer stays unsigned.
+
+## 2026-12-09: Install and Log in buttons open a visible terminal
+
+The owner asked for one-click setup like AgenticOS's Help view. The provider file's
+`setup` gets two optional fields: `installCommand` (program + args) and `loginArgs` (the
+provider's own program with these arguments). The page sends only the provider id and the
+step; the backend takes the command from the loaded config, so the page cannot run
+anything a provider file does not list.
+
+Both run in a new console window (`cmd.exe /d /s /k`, `CREATE_NEW_CONSOLE`) that stays
+open, because installers ask questions and logins print codes and open the browser. This
+is a window the user asked for by clicking, so rule 7 (no console flashes) is not touched:
+reads stay hidden. Arguments with `"`, `%` or `!` are refused instead of escaped. A missing
+installer program or an uninstalled CLI is a short reason under the buttons and a log line.
+
+Shipped commands: Claude Code `winget install -e --id Anthropic.ClaudeCode` and `claude
+auth login` (as in AgenticOS); Codex `npm install -g @openai/codex` (there is no winget
+package for the CLI; Node.js is already needed to build the widget) and `codex login`;
+Grok xAI's documented `irm https://x.ai/cli/unified/install.ps1 | iex` and `grok` (signs in
+on first start); Antigravity has no documented Windows one-liner we could read, so it gets
+`links.install` (Open install page) and `agy` for the login. The install network traffic
+is the installer's own, started by the user's click, so rule 8 holds.
+
+A CLI installed after the widget started is not on its PATH. On Windows the widget now
+adds the user and machine PATH from the registry before each CLI read and setup step, and
+passes the combined PATH to the child. A `command.paths` entry may also name the program
+file itself (the shipped `%USERPROFILE%\.local\bin\claude.exe` was treated as a folder
+and never matched).

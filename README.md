@@ -71,6 +71,7 @@ built-in ones (`compact`, `minimal`). Colors and type live in `src/styles/tokens
 - Drag the header to move the widget; drag any edge or corner to resize it.
 - Right-click the widget for the same menu as the tray icon.
 - Click a provider's name to see where its numbers come from and how to connect it.
+  **Install** and **Log in** open a terminal with the CLI's installer or login.
 - Settings → Window → Dock pins the widget to a screen corner; "Gap from screen edge" is
   the space it keeps from that corner. Dragging the widget sets Dock to Free.
 

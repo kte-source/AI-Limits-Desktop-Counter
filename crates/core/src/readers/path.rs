@@ -14,6 +14,13 @@ pub fn find_program(
     let expanded_extra: Vec<String> = extra.iter().map(|entry| expand(entry, &env_var)).collect();
     let names = candidate_names(program, pathext, windows);
     for dir in &expanded_extra {
+        // An entry may name the program file itself (`%USERPROFILE%\.local\bin\claude.exe`).
+        let as_file = Path::new(dir);
+        if as_file.file_stem().and_then(|stem| stem.to_str()).is_some_and(|stem| stem.eq_ignore_ascii_case(program))
+            && exists(as_file)
+        {
+            return Some(as_file.to_path_buf());
+        }
         if let Some(found) = look_in(Path::new(dir), &names, &exists) {
             return Some(found);
         }
@@ -66,6 +73,10 @@ fn candidate_names(program: &str, pathext: &str, windows: bool) -> Vec<String> {
         names.push(format!("{program}.{ext}"));
     }
     names
+}
+
+pub fn expand_vars(input: &str, env_var: &impl Fn(&str) -> Option<String>) -> String {
+    expand(input, env_var)
 }
 
 fn expand(input: &str, env_var: &impl Fn(&str) -> Option<String>) -> String {
@@ -138,6 +149,22 @@ mod tests {
             true,
             |path| present.contains(path),
             |key| (key == "USERPROFILE").then(|| "home".to_string()),
+        );
+        assert_eq!(found, Some(file));
+    }
+
+    #[test]
+    fn an_extra_path_may_name_the_program_file() {
+        let file = Path::new("home").join(".local").join("bin").join("claude.exe");
+        let present = HashSet::from([file.clone()]);
+        let found = find_program(
+            "claude",
+            &[file.display().to_string()],
+            "",
+            ".EXE",
+            true,
+            |path| present.contains(path),
+            |_| None,
         );
         assert_eq!(found, Some(file));
     }

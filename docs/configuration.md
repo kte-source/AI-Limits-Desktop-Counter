@@ -144,8 +144,10 @@ provider with the generic `command` reader and a JSON mapping.
   "timeoutSeconds": 45,
   "links": { "usage": "https://claude.ai/settings/usage" },
   "setup": {
-    "install": "Claude Code (the claude command). The official guide is on docs.claude.com.",
-    "login": "Open a terminal, run claude and sign in with a Pro or Max subscription."
+    "install": "Claude Code, the claude command (installed with winget).",
+    "login": "Sign in with a Pro or Max subscription in the browser.",
+    "installCommand": { "program": "winget", "args": ["install", "-e", "--id", "Anthropic.ClaudeCode"] },
+    "loginArgs": ["auth", "login"]
   }
 }
 ```
@@ -181,6 +183,17 @@ fields with JSON Pointers):
 - `setup` (optional): plain-text `install` and `login` steps. Clicking a provider's name in
   the widget opens settings at that provider, which shows where its data comes from now,
   the ways to connect it, these steps and the provider file to edit.
+  - `setup.installCommand` (optional, `program` + `args`) adds an **Install** button. It
+    runs in a new, visible terminal window that stays open (`cmd /k`), so the user sees
+    prompts and progress. The program must be on PATH (`winget`, `npm`, `powershell`).
+  - `setup.loginArgs` (optional) adds a **Log in** button: the provider's own
+    `command.program` (found the same way as for reading, with its `env`) runs with these
+    arguments in a new terminal. `[]` starts the program alone, for CLIs that log in on
+    their first start.
+  - Arguments may not contain `"`, `%` or `!` (cmd would expand them); such a button shows
+    the reason instead of running. The panel shows the exact command next to each button.
+- `links.install` (optional, `https://` only): shown as "Open install page", for CLIs with
+  no one-line installer.
 - `links.usage` (optional, `https://` only): shown as "Open usage page" in the provider's
   setup steps.
 - A provider file with the id of a built-in provider overrides its fields (e.g. color or

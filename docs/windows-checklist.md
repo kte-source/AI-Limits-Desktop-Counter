@@ -23,6 +23,11 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
 - [ ] Quit, reopen: the last numbers are there before the next CLI read finishes.
 - [ ] With AgenticOS open, the widget matches its limits panel and the log says the bridge
       connected. Closing AgenticOS falls back to the CLIs.
+- [ ] Settings → a provider → **Install** opens a terminal that runs the shown command and
+      stays open (winget for Anthropic, npm for OpenAI, PowerShell for xAI). After it
+      finishes, **Log in** finds the new CLI without restarting the widget.
+- [ ] **Log in** opens a terminal with the CLI's login and the browser sign-in; **Check
+      now** then shows the limits. With the CLI missing, the panel says "not installed".
 - [ ] Manual refresh updates the widget. With AgenticOS open it also updates that dashboard.
 - [ ] **Start with Windows** creates
       `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value

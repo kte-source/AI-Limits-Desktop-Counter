@@ -752,6 +752,49 @@ mod tests {
     }
 
     #[test]
+    fn a_provider_file_can_give_install_and_login_commands() {
+        let dir = scratch();
+        fs::create_dir_all(dir.join("providers")).unwrap();
+        fs::write(
+            dir.join("providers/my-cli.json"),
+            r#"{"id":"my-cli","name":"My CLI","tile":"MC","color":"1, 2, 3","reader":"command",
+                "command":{"program":"my-cli"},"map":{"windows":[]},
+                "setup":{"installCommand":{"program":"winget","args":["install","My.Cli"]},"loginArgs":["login"]}}"#,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        let mine = loaded.providers.iter().find(|p| p.id == "my-cli").unwrap();
+        let setup = mine.setup.as_ref().unwrap();
+        assert_eq!(setup.install_command.as_ref().unwrap().program, "winget");
+        assert_eq!(setup.login_args.as_deref(), Some(&["login".to_string()][..]));
+        for id in ["claude-code", "codex", "antigravity", "grok"] {
+            let shipped = loaded.providers.iter().find(|p| p.id == id).unwrap();
+            let setup = shipped.setup.as_ref().unwrap();
+            assert!(setup.login_args.is_some(), "{id} has no log in command");
+            if let Some(install) = &setup.install_command {
+                crate::terminal_line("t", &install.program, &install.args).unwrap();
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_bad_setup_command_is_a_notice_not_a_crash() {
+        let dir = scratch();
+        fs::create_dir_all(dir.join("providers")).unwrap();
+        fs::write(
+            dir.join("providers/claude-code.json"),
+            r#"{"setup":{"installCommand":{"args":["no program"]}}}"#,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(!loaded.notices.is_empty());
+        assert!(loaded.providers.iter().any(|p| p.id == "claude-code"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn an_unknown_theme_token_is_ignored_with_a_notice() {
         let dir = scratch();
         fs::create_dir_all(dir.join("themes")).unwrap();

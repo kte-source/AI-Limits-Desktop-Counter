@@ -12,7 +12,18 @@
   },
   "timeoutSeconds": 20,
   "setup": {
-    "install": "Codex CLI, for example with npm install -g @openai/codex",
-    "login": "Open a terminal, run codex login and sign in with your ChatGPT account."
+    "install": "Codex CLI, the codex command (installed with npm, needs Node.js).",
+    "login": "Sign in with your ChatGPT account in the browser.",
+    "installCommand": {
+      "program": "npm",
+      "args": [
+        "install",
+        "-g",
+        "@openai/codex"
+      ]
+    },
+    "loginArgs": [
+      "login"
+    ]
   }
 }

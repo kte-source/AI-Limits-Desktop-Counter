@@ -11,8 +11,12 @@
     "env": {}
   },
   "timeoutSeconds": 45,
+  "links": {
+    "install": "https://antigravity.google/docs/install"
+  },
   "setup": {
-    "install": "Google Antigravity together with its command line tool, agy.",
-    "login": "Open a terminal, run agy once and sign in with your Google account."
+    "install": "Google Antigravity with its command line tool, agy. Get the Windows installer from the install page.",
+    "login": "Start agy once and pick the Google login.",
+    "loginArgs": []
   }
 }

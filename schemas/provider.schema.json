@@ -30,11 +30,26 @@
     "map": { "type": "object" },
     "setup": {
       "type": "object",
-      "description": "Plain-text steps shown in Settings when the user clicks the provider: how to install its CLI and log in.",
+      "description": "Steps shown in Settings when the user clicks the provider: how to install its CLI and log in, as text and optionally as commands the Install and Log in buttons run in a visible terminal.",
       "additionalProperties": false,
       "properties": {
         "install": { "type": "string", "maxLength": 400 },
-        "login": { "type": "string", "maxLength": 400 }
+        "login": { "type": "string", "maxLength": 400 },
+        "installCommand": {
+          "type": "object",
+          "description": "Run in a new terminal window by the Install button. Arguments must not contain \", % or !.",
+          "additionalProperties": false,
+          "properties": {
+            "program": { "type": "string", "minLength": 1 },
+            "args": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["program"]
+        },
+        "loginArgs": {
+          "type": "array",
+          "description": "The Log in button runs the provider's command.program with these arguments in a new terminal window. An empty list starts the program alone.",
+          "items": { "type": "string" }
+        }
       }
     }
   },

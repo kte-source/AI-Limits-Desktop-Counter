@@ -17,6 +17,7 @@
     "allow-open-log",
     "allow-show-menu",
     "allow-open-provider-setup",
-    "allow-open-provider-link"
+    "allow-open-provider-link",
+    "allow-run-provider-setup"
   ]
 }

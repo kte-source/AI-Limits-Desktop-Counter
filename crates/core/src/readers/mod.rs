@@ -22,9 +22,37 @@ pub struct ReadReport {
     pub log: String,
 }
 
-pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadReport {
+static EXTRA_PATH: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
+
+/// Extra folders searched after `PATH`, such as the PATH stored in the Windows registry:
+/// a CLI installed after the widget started is then found without a restart. `%NAME%`
+/// variables are expanded. Child processes get the combined PATH.
+pub fn set_extra_path(value: &str) {
+    let expanded = path::expand_vars(value, &|key: &str| std::env::var(key).ok());
+    *EXTRA_PATH.write().unwrap_or_else(|err| err.into_inner()) = expanded;
+}
+
+fn search_path(windows: bool) -> String {
+    let base = std::env::var("PATH").unwrap_or_default();
+    let extra = EXTRA_PATH.read().unwrap_or_else(|err| err.into_inner()).clone();
+    if extra.is_empty() {
+        return base;
+    }
+    let sep = if windows { ';' } else { ':' };
+    let mut seen: Vec<String> = Vec::new();
+    for part in base.split(sep).chain(extra.split(sep)) {
+        let trimmed = part.trim();
+        if trimmed.is_empty() || seen.iter().any(|item| item.eq_ignore_ascii_case(trimmed)) {
+            continue;
+        }
+        seen.push(trimmed.to_string());
+    }
+    seen.join(&sep.to_string())
+}
+
+/// Finds a program the way the readers do: the provider's `paths`, then the search PATH.
+pub fn locate_program(program: &str, extra: &[String]) -> Option<std::path::PathBuf> {
     let windows = cfg!(windows);
-    let path_env = std::env::var("PATH").unwrap_or_default();
     let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| {
         if windows {
             ".COM;.EXE;.BAT;.CMD".into()
@@ -32,20 +60,32 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
             String::new()
         }
     });
+    find_program(
+        program,
+        extra,
+        &search_path(windows),
+        &pathext,
+        windows,
+        |path| path.is_file(),
+        |key| std::env::var(key).ok(),
+    )
+}
+
+/// The PATH a child process should get, when it differs from the widget's own.
+pub fn child_path() -> Option<String> {
+    let windows = cfg!(windows);
+    let combined = search_path(windows);
+    (combined != std::env::var("PATH").unwrap_or_default()).then_some(combined)
+}
+
+pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadReport {
+    let windows = cfg!(windows);
     let command = provider.command.as_ref();
     let program_name = command
         .map(|item| item.program.as_str())
         .unwrap_or("missing");
     let extra = command.map(|item| item.paths.clone()).unwrap_or_default();
-    let Some(found) = find_program(
-        program_name,
-        &extra,
-        &path_env,
-        &pathext,
-        windows,
-        |path| path.is_file(),
-        |key| std::env::var(key).ok(),
-    ) else {
+    let Some(found) = locate_program(program_name, &extra) else {
         return report(
             provider,
             Parsed::issue("not-installed", None, false),
@@ -55,7 +95,7 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
     };
     let args = builtin_args(&provider.reader)
         .unwrap_or_else(|| command.map(|item| item.args.clone()).unwrap_or_default());
-    let env = command
+    let mut env: Vec<(String, String)> = command
         .map(|item| {
             item.env
                 .iter()
@@ -65,6 +105,11 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
                 .collect()
         })
         .unwrap_or_default();
+    if let Some(path) = child_path() {
+        if !env.iter().any(|(key, _)| key.eq_ignore_ascii_case("PATH")) {
+            env.push(("PATH".into(), path));
+        }
+    }
     let program = Program {
         program: found.display().to_string(),
         args,

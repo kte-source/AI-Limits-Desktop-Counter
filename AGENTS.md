@@ -80,8 +80,8 @@ add features without rebuilding the app.
 
 - `npm run typecheck` — TypeScript
 - `npm run build` — production bundle
-- `cargo test --workspace` — config, bridge, dock math, command quoting, CLI parsers,
-  scheduler, cache, startup command quoting
+- `cargo test --workspace` — config, bridge, dock math, command and terminal quoting, CLI
+  parsers, scheduler, cache, startup command quoting
 - `npm run test:scripts` — the update script (`scripts/update.mjs`) against real git
   repositories in a temp folder
 - `npm run shots` — Playwright checks and screenshots of the widget and settings in demo
@@ -118,6 +118,19 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261210.0` (merged into `main` under the owner's standing "push to main" rule),
+  `claude/project-thread-ekj2vi`: one-click **Install** and **Log in** buttons in a
+  provider's setup panel, like AgenticOS's Help view. Provider files get
+  `setup.installCommand` and `setup.loginArgs`; the backend opens a visible terminal
+  (`cmd /k`, `CREATE_NEW_CONSOLE`) with the command from the config, shows the exact command
+  in the panel, a short reason under the buttons on failure and the full line in the log.
+  Before each CLI read and setup step the widget adds the registry PATH (Windows), so a CLI
+  installed from the panel is found without a restart; a `paths` entry may now name the
+  program file. Checked here: `cargo test --workspace`, `cargo check` for the Windows MSVC
+  target, typecheck, build, Playwright shots (`provider-setup.png`,
+  `provider-setup-run.png`). **Untested on Windows:** the terminal window itself, winget,
+  npm and the xAI PowerShell installer, `claude auth login`, `codex login`, the registry
+  PATH refresh.
 - `build-261209.3` (merged into `main` at the owner's request), Cursor's
   `cursor/stage-2-and-3-4099` (stages 2 and 3) merged with `main` on
   `claude/project-thread-nylalb`. The branch was cut from stage 1 before the 261208/261209
@@ -234,6 +247,9 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 - **AgenticOS bridge, live check:** the client is implemented and tested against a fake
   local server. It has not been pointed at a running AgenticOS. Confirm ports `7700` and
   `7701` and that a manual refresh updates both the dashboard and the widget.
+- **Antigravity install command:** no documented Windows one-liner was readable, so the
+  panel offers "Open install page" instead of an Install button. Add `installCommand` when
+  Google documents one.
 - **Code signing:** an unsigned installer triggers SmartScreen. Decide later.
 - **Logins per folder:** AgenticOS keeps a separate CLI login per instance
   (`CODEX_HOME`, Claude config folder). The widget uses the CLIs' default folders unless a

@@ -17,14 +17,14 @@ pub use bridge::{
     Instance,
 };
 pub use cache::{load_cache, merge_reading, save_cache, CacheRow};
-pub use command::{prepare_command, quote_cmd_arg, CREATE_NO_WINDOW};
+pub use command::{prepare_command, quote_cmd_arg, terminal_line, CREATE_NEW_CONSOLE, CREATE_NO_WINDOW};
 pub use config::{
     config_dir_from, copy_missing, dir_stamp, export_embedded, load_config, repo_defaults_dir,
     save_settings, user_config_dir, AppConfig,
 };
 pub use dock::{dock_position, Dock, Rect};
 pub use model::*;
-pub use readers::{read_provider, ReadReport};
+pub use readers::{child_path, locate_program, read_provider, set_extra_path, ReadReport};
 pub use schedule::{after_failure, after_success, due, slot_at_start, Slot};
 pub use snapshot::{assemble, embedded_demo, DemoFile};
 pub use startup::startup_command;
