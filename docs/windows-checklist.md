@@ -8,6 +8,14 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
 - [ ] The widget stays above other windows, drags, resizes, and comes back in the same
       place after a restart.
 - [ ] Each dock corner snaps above the taskbar. Dragging switches the dock to free.
+- [ ] Fit height (default): the window ends right under the last row, in compact and
+      minimal, at 100 % and 150 % scale. Switching layout, hiding a provider or narrowing
+      the window so rows wrap resizes it at once. Docked to a bottom corner the bottom
+      edge stays put; only the side edges resize. Off in settings: all edges resize again.
+- [ ] Minimal with Antigravity's extra model group: the group sits on its own line under
+      Google, nothing runs off the right edge, and narrowing the window wraps the numbers.
+- [ ] The minimize button (−) hides the widget; a left click on the tray icon brings it
+      back in the same place. On the docked bar it does the same.
 - [ ] The tray icon opens the menu from `tray.json`. Show/hide, refresh, and settings work.
 - [ ] A left click on the tray toggles the widget.
 - [ ] Settings: theme, motion, layout (compact, minimal), low-limit warning, and

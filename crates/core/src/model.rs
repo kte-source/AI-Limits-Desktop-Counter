@@ -87,6 +87,13 @@ pub struct WindowSettings {
     /// Where that bar goes: `on-taskbar` (over the taskbar's empty part) or `above-taskbar`.
     #[serde(default = "default_taskbar_place")]
     pub taskbar_place: String,
+    /// The window's height follows its content; only the width is the user's.
+    #[serde(default = "default_true")]
+    pub auto_height: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_taskbar_place() -> String {
@@ -133,6 +140,7 @@ impl Settings {
             "window.clickThrough" => self.window.click_through,
             "window.showHeader" => self.window.show_header,
             "window.taskbarDock" => self.window.taskbar_dock,
+            "window.autoHeight" => self.window.auto_height,
             "refresh.enabled" => self.refresh.enabled,
             "refresh.onStart" => self.refresh.on_start,
             "startWithWindows" => self.start_with_windows,
@@ -149,6 +157,7 @@ impl Settings {
             "window.clickThrough" => self.window.click_through = value,
             "window.showHeader" => self.window.show_header = value,
             "window.taskbarDock" => self.window.taskbar_dock = value,
+            "window.autoHeight" => self.window.auto_height = value,
             "refresh.enabled" => self.refresh.enabled = value,
             "refresh.onStart" => self.refresh.on_start = value,
             "startWithWindows" => self.start_with_windows = value,

@@ -9,6 +9,7 @@
     { "type": "toggle", "label": "Lock position", "setting": "window.lockPosition" },
     { "type": "choice", "label": "Dock", "setting": "window.dock", "options": ["top-left", "top-right", "bottom-left", "bottom-right", "free"] },
     { "type": "toggle", "label": "Dock to the taskbar", "setting": "window.taskbarDock" },
+    { "type": "toggle", "label": "Fit height to content", "setting": "window.autoHeight" },
     { "type": "choice", "label": "Layout", "setting": "layout", "options": ["compact", "minimal"] },
     { "type": "separator" },
     { "type": "action", "label": "Settings…", "action": "open-settings" },

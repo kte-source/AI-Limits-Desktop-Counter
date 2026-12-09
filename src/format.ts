@@ -82,3 +82,56 @@ export function issueText(issue: Issue, strings: Strings): string {
       return issue.detail || strings.failed;
   }
 }
+
+/** Windows of one provider, split into its own (5h, Week) and model groups. */
+export interface WindowGroups<T> {
+  /** Windows with a short name of their own, shown on the provider's row. */
+  main: { window: T; label: string }[];
+  /** Extra windows named after a model group (e.g. Antigravity's "Claude and GPT models"). */
+  groups: { name: string; windows: { window: T; label: string }[] }[];
+}
+
+/** Longest window name that still fits the row; longer names get a line of their own. */
+const SHORT_LABEL = 8;
+
+/**
+ * Splits windows by the "<group> · <window>" labels that readers and the AgenticOS bridge
+ * give extra model groups. A window with a long name and no group is a group of its own.
+ */
+export function groupWindows<T extends { label: string }>(windows: T[], strings: Strings): WindowGroups<T> {
+  const result: WindowGroups<T> = { main: [], groups: [] };
+  for (const window of windows) {
+    const text = window.label.trim();
+    const cut = text.lastIndexOf(" · ");
+    let name: string | null = null;
+    let label: string;
+    if (cut > 0) {
+      name = text.slice(0, cut).trim();
+      label = shortWindowLabel(text.slice(cut + 3), strings);
+    } else {
+      label = shortWindowLabel(text, strings);
+      if (label.length > SHORT_LABEL) {
+        name = label;
+        label = "";
+      }
+    }
+    if (!name) {
+      result.main.push({ window, label });
+      continue;
+    }
+    const group = result.groups.find((item) => item.name === name);
+    if (group) group.windows.push({ window, label });
+    else result.groups.push({ name, windows: [{ window, label }] });
+  }
+  return result;
+}
+
+/** Short tag for a model group in the docked bar: "Claude and GPT models" is "CG". */
+export function groupInitials(name: string): string {
+  const capitals = name
+    .split(/\s+/)
+    .filter((word) => /^[A-Z0-9]/.test(word))
+    .map((word) => word[0])
+    .join("");
+  return (capitals || name.slice(0, 2)).slice(0, 3);
+}

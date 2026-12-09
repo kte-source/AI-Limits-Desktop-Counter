@@ -45,7 +45,8 @@ committed.
     "clickThrough": false,
     "showHeader": true,
     "taskbarDock": false,
-    "taskbarPlace": "on-taskbar"
+    "taskbarPlace": "on-taskbar",
+    "autoHeight": true
   },
   "refresh": { "enabled": true, "intervalMinutes": 15, "onStart": true, "startRetriesMinutes": [1, 3] },
   "layout": "compact",
@@ -79,6 +80,13 @@ committed.
   work area just above the taskbar; it covers the bottom of maximized windows. Without a
   taskbar along the bottom edge (auto-hide, or a taskbar on another edge), `on-taskbar`
   falls back to `above-taskbar` and the log says so.
+- `autoHeight` ("Fit height to content", default on): the window is as tall as its
+  rows, and grows or shrinks when a provider, a notice or a wrapped line comes or goes.
+  Only the side edges resize it then; the height is the content's, up to the work area's
+  height (then the panel scrolls). A window docked to a bottom corner keeps its bottom
+  edge; a free window keeps the edge on its half of the screen. Off: the window keeps the
+  height you drag it to. The minimize button (−, next to the dock button) hides the widget;
+  a left click on the tray icon or "Show / hide widget" brings it back.
 - `layout`: `compact` (bars with the window name and percent left) or `minimal` (window
   names and numbers only). The `cards` layout of earlier builds was removed; a file that
   still says `cards` loads as `compact` and the log says so.

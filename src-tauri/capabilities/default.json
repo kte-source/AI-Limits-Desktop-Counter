@@ -19,6 +19,8 @@
     "allow-open-provider-setup",
     "allow-open-provider-link",
     "allow-run-provider-setup",
-    "allow-drag-bar"
+    "allow-drag-bar",
+    "allow-fit-height",
+    "allow-hide-widget"
   ]
 }

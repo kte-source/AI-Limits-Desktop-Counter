@@ -118,6 +118,22 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261210.2` (merged into `main` under the owner's standing "push to main" rule),
+  `claude/project-thread-g7kpjm`: the owner's screenshots showed Google's extra model
+  group ("Claude and GPT models · 5h …") running off the right edge in minimal, and empty
+  space under the rows. Model groups (`<group> · <window>` labels) now get their own line
+  in minimal (group name, then 5h / Week), a heading over their meters in compact and an
+  initials-tagged block on the docked bar; minimal numbers wrap instead of overflowing.
+  **Fit height** (`window.autoHeight`, default on, settings and tray): the window takes
+  its content's height through `fit_height`, keeping the docked edge; only the side edges
+  resize while it is on. A **minimize button** (−) next to the dock button, also on the
+  bar, hides the widget (`hide_widget`); the tray brings it back. New test: every command
+  has a `build.rs` entry and an `allow-*` permission (the missing ones were caught only by
+  running the app). Checked here: `cargo test --workspace`, `cargo check` for the Windows
+  MSVC target, typecheck, build, `npm run test:scripts`, Playwright shots (`fit-*.png`,
+  exact fit at zoom 1, 1.25 and 1.5) and the real app under Xvfb (a bottom-right window
+  went from 420 to 264 px with its bottom edge kept). **Untested on Windows:** the fit
+  at other DPI scales, the hide button and tray restore, and live Antigravity group data.
 - `build-261210.1` (merged into `main` under the owner's standing "push to main" rule),
   `claude/project-thread-gd2xqx`: a **dock button** (⇲) next to Refresh, and "Dock to the
   taskbar" in the tray and settings, turns the widget into one line at the bottom of the

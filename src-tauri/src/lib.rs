@@ -12,7 +12,7 @@ use std::time::Duration;
 use ai_limits_core::{CREATE_NEW_CONSOLE, CREATE_NO_WINDOW};
 use ai_limits_core::{
     after_failure, after_success, assemble, choose_instance, copy_missing, dir_stamp,
-    bar_rect, dock_position, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
+    bar_rect, dock_position, fit_height as fit_height_rect, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
     load_config, locate_program, merge_reading, prepare_command, probe, terminal_line, read_limits, read_provider,
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
@@ -935,7 +935,90 @@ fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
 
 /// `minWidth` / `minHeight` of the widget window in `tauri.conf.json`.
 const MIN_WIDTH: f64 = 200.0;
-const MIN_HEIGHT: f64 = 140.0;
+const MIN_HEIGHT: f64 = 72.0;
+
+/// Fit height: the page measured its content (`height` CSS px, the whole window) and the
+/// window takes that height, keeping the edge it is docked to. Off while the bar is docked
+/// or the setting is off.
+#[tauri::command(async)]
+fn fit_height(app: AppHandle, host: State<std::sync::Arc<Host>>, height: f64) -> Result<(), String> {
+    if !height.is_finite() || height <= 0.0 {
+        return Err(format!("bad height {height}"));
+    }
+    let settings = lock(&host.model).config.settings.clone();
+    if settings.window.taskbar_dock || !settings.window.auto_height {
+        return Ok(());
+    }
+    let window = app
+        .get_webview_window("widget")
+        .ok_or("the widget window is gone")?;
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .ok_or("no monitor")?;
+    let scale = monitor.scale_factor();
+    let outer = window.outer_size().map_err(|err| err.to_string())?;
+    let inner = window.inner_size().map_err(|err| err.to_string())?;
+    let pos = window.outer_position().map_err(|err| err.to_string())?;
+    let frame = outer.height as i32 - inner.height as i32;
+    let want = (height * scale).ceil() as i32 + frame.max(0);
+    if (want - outer.height as i32).abs() <= 1 {
+        return Ok(());
+    }
+    let slack = (SHELL_INSET * settings.window.scale.clamp(0.75, 2.0) * scale).round() as i32;
+    let min_h = (MIN_HEIGHT * scale).round() as i32;
+    let (y, h) = fit_height_rect(
+        work_rect(monitor.work_area()),
+        pos.y,
+        outer.height as i32,
+        want,
+        min_h,
+        slack,
+        Dock::parse(&settings.window.dock),
+    );
+    if h == outer.height as i32 && y == pos.y {
+        return Ok(());
+    }
+    let size = PhysicalSize::new(inner.width, (h - frame.max(0)).max(1) as u32);
+    // Grow after moving and shrink before moving, so the window never hangs off the screen
+    // in between.
+    let grow = h > outer.height as i32;
+    if !grow {
+        window.set_size(size).map_err(|err| err.to_string())?;
+    }
+    if y != pos.y {
+        *lock(&host.expected_pos) = Some((pos.x, y));
+        window
+            .set_position(PhysicalPosition::new(pos.x, y))
+            .map_err(|err| err.to_string())?;
+    }
+    if grow {
+        window.set_size(size).map_err(|err| err.to_string())?;
+    }
+    // The resize event may have saved the old position; save the final placement.
+    write_placement(
+        &host.user,
+        &Placement {
+            width: outer.width,
+            height: h as u32,
+            x: pos.x,
+            y,
+        },
+    );
+    Ok(())
+}
+
+/// The minimize button: hides the widget. The tray icon (left click, or Show / hide)
+/// brings it back.
+#[tauri::command(async)]
+fn hide_widget(app: AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window("widget")
+        .ok_or("the widget window is gone")?;
+    window.hide().map_err(|err| err.to_string())
+}
 
 /// The dock button: a one-line bar over the taskbar's empty part, or just above it. The
 /// free window's size and position in `window.json` are left alone, so undocking brings
@@ -1765,7 +1848,9 @@ pub fn run() {
             open_provider_setup,
             open_provider_link,
             run_provider_setup,
-            drag_bar
+            drag_bar,
+            fit_height,
+            hide_widget
         ])
         .build(tauri::generate_context!())
         .expect("the widget failed to start")

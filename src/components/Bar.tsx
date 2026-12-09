@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { Strings } from "../locale/en";
-import { formatMoney, isLow, issueText, leftPercent, moneyLeft, resetsIn, shortWindowLabel } from "../format";
-import type { Model, ProviderSnapshot, Snapshot } from "../types";
+import { formatMoney, groupInitials, groupWindows, isLow, issueText, leftPercent, moneyLeft, resetsIn } from "../format";
+import type { Model, ProviderSnapshot, Snapshot, WindowReading } from "../types";
 
 interface Props {
   model: Model;
@@ -133,6 +133,9 @@ export function Bar({ model, snapshot, strings, preview }: Props) {
           >
             <span aria-hidden="true">⇱</span>
           </button>
+          <button className="icon-button" type="button" aria-label={strings.hideWidget} title={strings.hideWidget} onClick={model.hideWidget}>
+            <span aria-hidden="true">−</span>
+          </button>
         </div>
       </section>
     </div>
@@ -156,6 +159,7 @@ interface ProviderProps {
 function BarProvider({ provider, threshold, asOf, strings, onOpen }: ProviderProps) {
   const style = { "--flow-rgb": provider.color } as CSSProperties;
   const issue = provider.issue ? issueText(provider.issue, strings) : null;
+  const groups = groupWindows(provider.windows, strings);
   const tile = <span className="tile">{provider.tile}</span>;
   return (
     <span className="bar-provider" data-provider={provider.id} style={style} aria-label={provider.name}>
@@ -180,28 +184,11 @@ function BarProvider({ provider, threshold, asOf, strings, onOpen }: ProviderPro
         </span>
       ) : null}
       {provider.windows.length === 0 && provider.money.length === 0 && !issue ? <span className="muted foot">{strings.noData}</span> : null}
-      {provider.windows.length > 0 || provider.money.length > 0 ? (
+      {groups.main.length > 0 || provider.money.length > 0 ? (
         <span className="bar-windows">
-          {provider.windows.map((window) => {
-            const left = leftPercent(window.used);
-            const low = isLow(window.used, threshold);
-            const reset = resetsIn(window.resetsAt, asOf, strings);
-            return (
-              <span
-                key={window.id}
-                className="bar-window"
-                data-window={window.id}
-                title={reset ? `${provider.name} · ${window.label} · ${reset}` : `${provider.name} · ${window.label}`}
-                aria-label={strings.percentLeft(left, window.label)}
-              >
-                <span className="window-label">{shortWindowLabel(window.label, strings)}</span>
-                <span className={low ? "figure running" : "figure"}>{left}%</span>
-                <span className="plasma">
-                  <span style={{ width: `${left}%` }} />
-                </span>
-              </span>
-            );
-          })}
+          {groups.main.map(({ window, label }) => (
+            <BarWindow key={window.id} provider={provider} window={window} label={label} threshold={threshold} asOf={asOf} strings={strings} />
+          ))}
           {provider.money.map((row) => {
             const left = moneyLeft(row);
             return left == null ? null : (
@@ -214,6 +201,56 @@ function BarProvider({ provider, threshold, asOf, strings, onOpen }: ProviderPro
           })}
         </span>
       ) : null}
+      {/* A model group is a block of its own, its windows named with the group's initials. */}
+      {groups.groups.map((group) => (
+        <span className="bar-windows" key={group.name} data-group={group.name} title={group.name}>
+          {group.windows.map(({ window, label }) => (
+            <BarWindow
+              key={window.id}
+              provider={provider}
+              window={window}
+              label={[groupInitials(group.name), label].filter(Boolean).join(" ")}
+              threshold={threshold}
+              asOf={asOf}
+              strings={strings}
+            />
+          ))}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function BarWindow({
+  provider,
+  window,
+  label,
+  threshold,
+  asOf,
+  strings,
+}: {
+  provider: ProviderSnapshot;
+  window: WindowReading;
+  label: string;
+  threshold: number;
+  asOf: string;
+  strings: Strings;
+}) {
+  const left = leftPercent(window.used);
+  const low = isLow(window.used, threshold);
+  const reset = resetsIn(window.resetsAt, asOf, strings);
+  return (
+    <span
+      className="bar-window"
+      data-window={window.id}
+      title={reset ? `${provider.name} · ${window.label} · ${reset}` : `${provider.name} · ${window.label}`}
+      aria-label={strings.percentLeft(left, window.label)}
+    >
+      <span className="window-label">{label}</span>
+      <span className={low ? "figure running" : "figure"}>{left}%</span>
+      <span className="plasma">
+        <span style={{ width: `${left}%` }} />
+      </span>
     </span>
   );
 }

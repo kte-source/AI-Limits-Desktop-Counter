@@ -40,7 +40,9 @@
       "updatedAt": "2026-01-01T10:00:00Z",
       "windows": [
         { "id": "five_hour", "label": "5 h window", "used": 0.88, "resetsAt": "2026-01-01T10:51:00Z" },
-        { "id": "seven_day", "label": "Week", "used": 0.57, "resetsAt": "2026-01-03T21:00:00Z" }
+        { "id": "seven_day", "label": "Week", "used": 0.57, "resetsAt": "2026-01-03T21:00:00Z" },
+        { "id": "claude-and-gpt-models-1", "label": "Claude and GPT models · 5 h window", "used": 0.1, "resetsAt": "2026-01-01T12:30:00Z" },
+        { "id": "claude-and-gpt-models-2", "label": "Claude and GPT models · Week", "used": 0.35, "resetsAt": "2026-01-04T08:00:00Z" }
       ],
       "money": [],
       "stale": false,
