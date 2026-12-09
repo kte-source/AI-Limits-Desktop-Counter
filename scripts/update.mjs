@@ -317,6 +317,22 @@ async function ask(question) {
   }
 }
 
+/** Waits for one key press, like `pause` in a .cmd file. Without a console it returns at once. */
+function waitForAnyKey(message) {
+  if (!process.stdin.isTTY) return Promise.resolve();
+  process.stdout.write(message);
+  return new Promise((resolve) => {
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.once("data", () => {
+      process.stdin.setRawMode(false);
+      process.stdin.pause();
+      process.stdout.write("\n");
+      resolve();
+    });
+  });
+}
+
 async function chooseInConsole(branches, current) {
   console.log("\nWhich branch should this folder run?\n");
   branches.forEach((b, i) => console.log(`  ${i + 1}  ${b}${b === current ? "   (installed now)" : ""}`));
@@ -345,7 +361,7 @@ async function main(argv) {
     log.say(`Full log: ${log.file}`);
     if (!(err instanceof UpdateError)) console.error(err);
   }
-  if (pause) await ask("\nPress Enter to close.");
+  if (pause) await waitForAnyKey("\nPress any key to close.");
   return code;
 }
 

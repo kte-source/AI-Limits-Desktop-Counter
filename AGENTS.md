@@ -117,6 +117,10 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261209.1` (merged into `main` at the owner's request), `claude/update-any-key`: the
+  update scripts end with "Press any key to close." (one key press, like `pause` in
+  `Setup.cmd`) instead of waiting for Enter. Checked on Linux in a pseudo-terminal.
+  **Untested on Windows.**
 - `build-261209.0` (merged into `main` at the owner's request), `claude/project-thread-fe7f2y`: fixes from the owner's
   first Windows test with demo data. Right-click on the widget opens the tray menu; compact
   and minimal name each window next to its percent ("5h", "Week"); the `cards` layout is
