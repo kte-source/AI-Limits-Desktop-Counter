@@ -62,3 +62,9 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
       `log.txt` says so.
 - [ ] At 125 % and 150 % display scale the bar is as high as the taskbar and its text fits.
 - [ ] No console window flashes while the bar is shown.
+- [ ] Above the taskbar: a maximized browser ends at the strip's top edge instead of going
+      under it, and so does a window snapped to the bottom half. Undock, hide (−) or Quit:
+      maximized windows grow back down to the taskbar. Switching to "On the taskbar" gives
+      the row back too. `log.txt` says "strip registered as an app bar" and "removed".
+- [ ] Kill the app from Task Manager while the strip is shown, start it again: the strip
+      comes back in one row (not two), and undocking frees the space.

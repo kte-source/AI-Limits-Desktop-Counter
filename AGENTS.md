@@ -118,6 +118,15 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261210.5` (merged into `main` under the owner's standing "push to main" rule),
+  `claude/strip-app-bar`: the strip above the taskbar is registered as a Windows **app
+  bar** (`SHAppBarMessage`), so maximized and snapped windows stop above it like they do
+  for the taskbar. The space is given back on undock, switching to the bar over the
+  taskbar, hide and quit; the full-screen step-back poll now covers the strip too. Band
+  math (`strip_band`, `settle_band`) has tests. Checked here: `cargo test --workspace`,
+  `cargo check` for the Windows MSVC target, typecheck, build, Playwright shots.
+  **Untested on Windows:** the registration itself, maximized and snapped windows, the
+  release on undock, hide and quit, and a restart after a crash.
 - `build-261210.4` (merged into `main` under the owner's standing "push to main" rule),
   `claude/center-taskbar-strip`: the owner liked the above-taskbar strip and asked for its
   text centered. The strip is a three-column grid; the line sits in the middle column and
@@ -296,8 +305,6 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 - **Taskbar bar spot:** the default spot on the taskbar is a guess (176 px for the Widgets
   button, 230 px kept free before the centered icons). Finding the Start button through UI
   Automation would place it exactly; decide after the owner's Windows test.
-- **Above-taskbar strip as an app bar:** it does not reserve screen space, so maximized
-  windows go under it. Registering it with `SHAppBarMessage` would push them up.
 - **Code signing:** an unsigned installer triggers SmartScreen. Decide later.
 - **Logins per folder:** AgenticOS keeps a separate CLI login per instance
   (`CODEX_HOME`, Claude config folder). The widget uses the CLIs' default folders unless a

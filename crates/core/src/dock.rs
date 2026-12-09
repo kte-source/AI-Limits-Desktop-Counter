@@ -188,6 +188,21 @@ pub fn fit_height(work: Rect, y: i32, h: i32, want: i32, min_h: i32, slack: i32,
     (new_y, new_h)
 }
 
+/// The band a strip along the monitor's bottom edge asks the shell for (an app bar's
+/// proposed rectangle). The shell moves it above the taskbar and other app bars.
+pub fn strip_band(monitor: Rect, height: i32) -> Rect {
+    let height = height.max(1);
+    Rect { x: monitor.x, y: monitor.y + monitor.h - height, w: monitor.w, h: height }
+}
+
+/// The band after the shell answered a query: it keeps the bottom the shell gave and the
+/// strip's own height.
+pub fn settle_band(queried: Rect, height: i32) -> Rect {
+    let height = height.max(1);
+    let bottom = queried.y + queried.h;
+    Rect { x: queried.x, y: bottom - height, w: queried.w, h: height }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +334,14 @@ mod tests {
         assert_eq!(fit_height(work, 100, 300, 10, 72, 0, Dock::TopRight), (100, 72));
         // A top-docked window that would grow past the bottom moves up.
         assert_eq!(fit_height(work, 700, 100, 300, 72, 0, Dock::TopLeft), (520, 300));
+    }
+
+    #[test]
+    fn the_strip_band_starts_at_the_monitor_bottom_and_settles_above_the_taskbar() {
+        let monitor = Rect { x: -1920, y: 0, w: 1920, h: 1080 };
+        assert_eq!(strip_band(monitor, 32), Rect { x: -1920, y: 1048, w: 1920, h: 32 });
+        // The shell moved the band's bottom above a 48 px taskbar and squeezed its top.
+        let queried = Rect { x: -1920, y: 1048, w: 1920, h: -16 };
+        assert_eq!(settle_band(queried, 32), Rect { x: -1920, y: 1000, w: 1920, h: 32 });
     }
 }

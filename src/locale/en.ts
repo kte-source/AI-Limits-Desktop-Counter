@@ -103,7 +103,7 @@ export const en = {
   taskbarPlaceOn: "On the taskbar",
   taskbarPlaceAbove: "Above the taskbar",
   taskbarPlaceHelp:
-    "The dock button next to Refresh turns the widget into one line at the bottom of the screen. On the taskbar it covers the taskbar's empty part, left of the icons; drag it sideways or pull its ends to fit. Without a taskbar along the bottom edge it goes above the bottom edge instead.",
+    "The dock button next to Refresh turns the widget into one line at the bottom of the screen. On the taskbar it covers the taskbar's empty part, left of the icons; drag it sideways or pull its ends to fit. Above the taskbar it reserves its row on Windows, so maximized windows stop above it. Without a taskbar along the bottom edge it goes above the bottom edge instead.",
   barNotices: (count: number) => (count === 1 ? "1 notice" : `${count} notices`),
   setupTitle: "How it gets data",
   setupNow: "Now",
