@@ -61,6 +61,9 @@ struct Host {
     bar_on_taskbar: std::sync::atomic::AtomicBool,
     /// Window x when a drag of the bar started.
     bar_drag_from: Mutex<Option<i32>>,
+    /// The widget window while it is registered as an app bar (the strip above the taskbar
+    /// reserves its screen space on Windows).
+    app_bar: Mutex<Option<isize>>,
     cli: Mutex<Vec<CacheRow>>,
     /// Serializes CLI reads without blocking a snapshot paint.
     cli_gate: Mutex<()>,
@@ -823,10 +826,19 @@ fn toggle_widget(app: &AppHandle) {
     match window.is_visible() {
         Ok(true) => {
             let _ = window.hide();
+            if let Some(host) = app.try_state::<std::sync::Arc<Host>>() {
+                release_space(host.inner());
+            }
         }
         _ => {
             let _ = window.show();
             let _ = window.set_focus();
+            // A strip gets its screen space back when it shows again.
+            if let Some(host) = app.try_state::<std::sync::Arc<Host>>() {
+                if taskbar_docked(host.inner()) {
+                    apply_window(app, host.inner());
+                }
+            }
         }
     }
 }
@@ -891,6 +903,7 @@ fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
     }
     host.bar_on_taskbar
         .store(false, std::sync::atomic::Ordering::Relaxed);
+    release_space(host);
     let _ = window.set_min_size(Some(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT)));
     let work = monitor.work_area();
     let scale = monitor.scale_factor();
@@ -1017,7 +1030,11 @@ fn hide_widget(app: AppHandle) -> Result<(), String> {
     let window = app
         .get_webview_window("widget")
         .ok_or("the widget window is gone")?;
-    window.hide().map_err(|err| err.to_string())
+    window.hide().map_err(|err| err.to_string())?;
+    if let Some(host) = app.try_state::<std::sync::Arc<Host>>() {
+        release_space(host.inner());
+    }
+    Ok(())
 }
 
 /// The dock button: a one-line bar over the taskbar's empty part, or just above it. The
@@ -1026,8 +1043,12 @@ fn hide_widget(app: AppHandle) -> Result<(), String> {
 fn place_bar(window: &WebviewWindow, host: &Host, settings: &Settings, monitor: &tauri::Monitor) {
     let scale = monitor.scale_factor();
     let place = BarPlace::parse(&settings.window.taskbar_place);
+    if place == BarPlace::OnTaskbar {
+        // Give the reserved strip back first, so the work area shows the real taskbar.
+        release_space(host);
+    }
     let saved = read_bar_spot(&host.user, place);
-    let (rect, used) = bar_rect(
+    let (mut rect, used) = bar_rect(
         monitor_rect(monitor),
         work_rect(monitor.work_area()),
         scale,
@@ -1044,11 +1065,113 @@ fn place_bar(window: &WebviewWindow, host: &Host, settings: &Settings, monitor: 
         used == BarPlace::OnTaskbar,
         std::sync::atomic::Ordering::Relaxed,
     );
+    if used == BarPlace::AboveTaskbar {
+        match reserve_space(window, host, monitor_rect(monitor), rect.h) {
+            Ok(Some(band)) => {
+                rect.y = band.y;
+                rect.h = band.h;
+            }
+            Ok(None) => {}
+            Err(err) => {
+                log_line(&host.user, &format!("could not reserve the strip's screen space: {err}"));
+                remember_notice(host, format!("Could not reserve space for the strip: {err}"));
+            }
+        }
+    } else {
+        release_space(host);
+    }
     let _ = window.set_min_size(None::<PhysicalSize<u32>>);
     *lock(&host.expected_pos) = Some((rect.x, rect.y));
     let _ = window.set_position(PhysicalPosition::new(rect.x, rect.y));
     let _ = window.set_size(PhysicalSize::new(rect.w as u32, rect.h as u32));
     let _ = window.set_always_on_top(true);
+}
+
+/// Registers the strip as an app bar along the monitor's bottom edge (Windows), so
+/// maximized and snapped windows stop above it, like they do for the taskbar. Returns the
+/// band the shell gave it. Elsewhere it does nothing.
+#[cfg(windows)]
+fn reserve_space(window: &WebviewWindow, host: &Host, monitor: Rect, height: i32) -> Result<Option<Rect>, String> {
+    use ai_limits_core::{settle_band, strip_band};
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::Shell::{
+        SHAppBarMessage, ABE_BOTTOM, ABM_NEW, ABM_QUERYPOS, ABM_SETPOS,
+    };
+    let hwnd = window.hwnd().map_err(|err| err.to_string())?.0 as isize;
+    let mut registered = lock(&host.app_bar);
+    if *registered != Some(hwnd) {
+        if let Some(old) = registered.take() {
+            app_bar_remove(old);
+        }
+        let mut data = app_bar_data(hwnd);
+        if unsafe { SHAppBarMessage(ABM_NEW, &mut data) } == 0 {
+            return Err("the shell refused to register it".into());
+        }
+        *registered = Some(hwnd);
+        log_line(&host.user, "strip registered as an app bar (screen space reserved)");
+    }
+    let band = strip_band(monitor, height);
+    let mut data = app_bar_data(hwnd);
+    data.uEdge = ABE_BOTTOM;
+    data.rc = RECT {
+        left: band.x,
+        top: band.y,
+        right: band.x + band.w,
+        bottom: band.y + band.h,
+    };
+    unsafe { SHAppBarMessage(ABM_QUERYPOS, &mut data) };
+    let queried = Rect {
+        x: data.rc.left,
+        y: data.rc.top,
+        w: data.rc.right - data.rc.left,
+        h: data.rc.bottom - data.rc.top,
+    };
+    let band = settle_band(queried, height);
+    data.rc = RECT {
+        left: band.x,
+        top: band.y,
+        right: band.x + band.w,
+        bottom: band.y + band.h,
+    };
+    unsafe { SHAppBarMessage(ABM_SETPOS, &mut data) };
+    let given = Rect {
+        x: data.rc.left,
+        y: data.rc.top,
+        w: data.rc.right - data.rc.left,
+        h: data.rc.bottom - data.rc.top,
+    };
+    Ok(Some(settle_band(given, height)))
+}
+
+#[cfg(not(windows))]
+fn reserve_space(_window: &WebviewWindow, _host: &Host, _monitor: Rect, _height: i32) -> Result<Option<Rect>, String> {
+    Ok(None)
+}
+
+#[cfg(windows)]
+fn app_bar_data(hwnd: isize) -> windows_sys::Win32::UI::Shell::APPBARDATA {
+    let mut data: windows_sys::Win32::UI::Shell::APPBARDATA = unsafe { std::mem::zeroed() };
+    data.cbSize = std::mem::size_of::<windows_sys::Win32::UI::Shell::APPBARDATA>() as u32;
+    data.hWnd = hwnd as windows_sys::Win32::Foundation::HWND;
+    data
+}
+
+#[cfg(windows)]
+fn app_bar_remove(hwnd: isize) {
+    let mut data = app_bar_data(hwnd);
+    unsafe { windows_sys::Win32::UI::Shell::SHAppBarMessage(windows_sys::Win32::UI::Shell::ABM_REMOVE, &mut data) };
+}
+
+/// Gives the strip's reserved screen space back: on undock, on the taskbar, hidden, quit.
+fn release_space(host: &Host) {
+    let registered = lock(&host.app_bar).take();
+    #[cfg(windows)]
+    if let Some(hwnd) = registered {
+        app_bar_remove(hwnd);
+        log_line(&host.user, "strip app bar removed (screen space given back)");
+    }
+    #[cfg(not(windows))]
+    let _ = registered;
 }
 
 fn monitor_rect(monitor: &tauri::Monitor) -> Rect {
@@ -1192,9 +1315,9 @@ fn keep_bar_on_taskbar(app: AppHandle, host: std::sync::Arc<Host>) {
         let mut behind = false;
         loop {
             std::thread::sleep(Duration::from_millis(250));
-            if !host.bar_on_taskbar.load(std::sync::atomic::Ordering::Relaxed)
-                || !taskbar_docked(&host)
-            {
+            let on_taskbar = host.bar_on_taskbar.load(std::sync::atomic::Ordering::Relaxed);
+            let reserved = lock(&host.app_bar).is_some();
+            if !(on_taskbar || reserved) || !taskbar_docked(&host) {
                 behind = false;
                 continue;
             }
@@ -1230,10 +1353,11 @@ fn keep_bar_on_taskbar(app: AppHandle, host: std::sync::Arc<Host>) {
                 }
                 continue;
             }
-            // Is a taskbar window above ours in the z-order?
+            // Is a taskbar window above ours in the z-order? (Only the bar over the taskbar
+            // cares; the strip just comes back on top after a full-screen app.)
             let mut covered = false;
             let mut above = unsafe { GetWindow(ours, GW_HWNDPREV) };
-            while !above.is_null() {
+            while on_taskbar && !above.is_null() {
                 if matches!(class_of(above).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
                     covered = true;
                     break;
@@ -1796,6 +1920,7 @@ pub fn run() {
                 window_ready: std::sync::atomic::AtomicBool::new(false),
                 bar_on_taskbar: std::sync::atomic::AtomicBool::new(false),
                 bar_drag_from: Mutex::new(None),
+                app_bar: Mutex::new(None),
                 cli: Mutex::new(cli),
                 cli_gate: Mutex::new(()),
             });
@@ -1855,6 +1980,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("the widget failed to start")
         .run(|app, event| {
+            if let RunEvent::Exit = event {
+                if let Some(host) = app.try_state::<std::sync::Arc<Host>>() {
+                    release_space(host.inner());
+                }
+                return;
+            }
             if let RunEvent::WindowEvent { label, event, .. } = event {
                 if label != "widget" {
                     return;

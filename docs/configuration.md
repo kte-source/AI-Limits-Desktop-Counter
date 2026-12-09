@@ -77,7 +77,9 @@ committed.
   (by default left of a centered taskbar's icons, after the Widgets button); Windows 11 has
   no API for taskbar widgets, so it is a topmost window that the app keeps above the
   taskbar and steps behind full-screen apps. `above-taskbar` is a strip the width of the
-  work area just above the taskbar; it covers the bottom of maximized windows. Without a
+  work area just above the taskbar. On Windows it is registered as an app bar, like the
+  taskbar itself: the work area shrinks by its height, so maximized and snapped windows
+  stop above it. The space is given back when the widget undocks, hides or quits. Without a
   taskbar along the bottom edge (auto-hide, or a taskbar on another edge), `on-taskbar`
   falls back to `above-taskbar` and the log says so.
 - `autoHeight` ("Fit height to content", default on): the window is as tall as its

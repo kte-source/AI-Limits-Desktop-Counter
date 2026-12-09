@@ -253,3 +253,16 @@ split by the page, not by the readers, so cached and bridged data look the same.
 minimize button only hides the window, the same as the tray's Show / hide; there is no
 taskbar button to minimize to (`skipTaskbar`).
 
+## 2026-12-10: The strip above the taskbar reserves its row as an app bar
+
+The owner asked for the strip to be treated as part of the taskbar so browsers do not go
+under it. On Windows the strip registers itself with `SHAppBarMessage` (`ABM_NEW`, then
+`ABM_QUERYPOS` and `ABM_SETPOS` on the bottom edge), the documented way the taskbar and
+docking toolbars reserve screen space; the shell moves the band above the taskbar and
+shrinks the work area. The registration is removed when the widget undocks, switches to
+the bar over the taskbar, hides or quits. No callback message is registered (the Tauri
+window's procedure is not ours to subclass), so the shell's full-screen and position
+notices are not received: the existing 250 ms poll steps the strip behind a full-screen
+window instead, and the band is set again every time the window is placed. A crash can
+leave the space reserved until Explorer drops the dead window; the next start registers
+the strip again. Other systems keep the plain floating strip.
