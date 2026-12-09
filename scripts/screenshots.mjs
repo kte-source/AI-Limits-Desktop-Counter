@@ -120,10 +120,10 @@ try {
   await page.screenshot({ path: `${out}/settings.png` });
 
   // The dock gap only applies to a docked widget, and settings says so.
-  await page.getByLabel("Dock").selectOption("free");
+  await page.getByLabel("Dock", { exact: true }).selectOption("free");
   if (!(await page.getByLabel("Gap from screen edge").isDisabled())) throw new Error("gap should be off when free");
   await page.getByText("Only used when the widget is docked to a corner.", { exact: false }).waitFor();
-  await page.getByLabel("Dock").selectOption("bottom-right");
+  await page.getByLabel("Dock", { exact: true }).selectOption("bottom-right");
 
   // The desktop settings window has no browser background: it must still be dark.
   await page.evaluate(() => { document.documentElement.dataset.browser = "0"; });
@@ -154,6 +154,37 @@ try {
   await page.locator("#provider-setup-codex").getByRole("button", { name: "Log in" }).click();
   await page.locator("#provider-setup-codex .setup-status.error").waitFor();
   await page.screenshot({ path: `${out}/provider-setup-run.png` });
+
+  // The dock button turns the widget into one line at the bottom of the screen.
+  await page.setViewportSize({ width: 360, height: 460 });
+  await open("?demo=1&layout=compact");
+  await page.getByRole("button", { name: "Dock to the taskbar" }).click();
+  await page.locator(".panel.bar").waitFor();
+  await page.getByRole("button", { name: "Undock" }).click();
+  await page.locator('.panel[data-layout="compact"]').waitFor();
+
+  // On the taskbar: the window is the taskbar's empty part (48 px high at 100 %).
+  const taskbarBg = () => page.evaluate(() => { document.documentElement.style.background = "#1c1c1c"; });
+  for (const [place, width, height, fixture] of [
+    ["on-taskbar", 620, 48, "demo"],
+    ["above-taskbar", 1280, 32, "demo"],
+    ["on-taskbar", 620, 48, "error"],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await open(`?fixture=${fixture}&bar=${place}`);
+    await taskbarBg();
+    const line = await page.locator(".bar-line").boundingBox();
+    if (!line || line.height > height) throw new Error(`${place} bar wraps: ${JSON.stringify(line)}`);
+    const rows = await page.locator(".bar-provider").evaluateAll((nodes) => new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size);
+    if (rows > 1) throw new Error(`${place} bar has ${rows} rows`);
+    await page.getByRole("button", { name: "Undock" }).waitFor();
+    await page.screenshot({ path: `${out}/bar-${place}-${fixture}.png` });
+  }
+  await page.getByText("not logged in", { exact: false }).first().waitFor();
+
+  await page.setViewportSize({ width: 900, height: 1100 });
+  await open("?view=settings&demo=1");
+  await page.getByLabel("Docked bar").selectOption("above-taskbar");
 
   await browser.close();
   if (errors.length) throw new Error(errors.join("\n"));

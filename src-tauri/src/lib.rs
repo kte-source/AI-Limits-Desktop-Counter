@@ -12,11 +12,11 @@ use std::time::Duration;
 use ai_limits_core::{CREATE_NEW_CONSOLE, CREATE_NO_WINDOW};
 use ai_limits_core::{
     after_failure, after_success, assemble, choose_instance, copy_missing, dir_stamp,
-    dock_position, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
+    bar_rect, dock_position, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
     load_config, locate_program, merge_reading, prepare_command, probe, terminal_line, read_limits, read_provider,
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
-    BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
+    BarPlace, BarSpot, BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
     Snapshot, TrayItem,
 };
 use chrono::{SecondsFormat, Utc};
@@ -25,7 +25,7 @@ use serde_json::Value;
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
@@ -57,6 +57,10 @@ struct Host {
     tray_command: Mutex<HashMap<String, CommandLaunch>>,
     expected_pos: Mutex<Option<(i32, i32)>>,
     window_ready: std::sync::atomic::AtomicBool,
+    /// The bar of the dock button is drawn over the taskbar (kept above it on Windows).
+    bar_on_taskbar: std::sync::atomic::AtomicBool,
+    /// Window x when a drag of the bar started.
+    bar_drag_from: Mutex<Option<i32>>,
     cli: Mutex<Vec<CacheRow>>,
     /// Serializes CLI reads without blocking a snapshot paint.
     cli_gate: Mutex<()>,
@@ -867,7 +871,7 @@ fn apply_window(app: &AppHandle, host: &Host) {
         return;
     };
     let settings = lock(&host.model).config.settings.clone();
-    let _ = window.set_always_on_top(settings.window.always_on_top);
+    let _ = window.set_always_on_top(settings.window.always_on_top || settings.window.taskbar_dock);
     let _ = window.set_ignore_cursor_events(settings.window.click_through);
     place_window(&window, host, &settings);
     host.window_ready
@@ -881,6 +885,13 @@ fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
         .flatten()
         .or_else(|| window.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else { return };
+    if settings.window.taskbar_dock {
+        place_bar(window, host, settings, &monitor);
+        return;
+    }
+    host.bar_on_taskbar
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    let _ = window.set_min_size(Some(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT)));
     let work = monitor.work_area();
     let scale = monitor.scale_factor();
     let saved = read_placement(&host.user);
@@ -888,8 +899,6 @@ fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
         .as_ref()
         .map(|place| PhysicalSize::new(place.width, place.height))
         .unwrap_or_else(|| window.outer_size().unwrap_or(PhysicalSize::new(320, 420)));
-    let _ = window.set_size(size);
-    let size = window.outer_size().unwrap_or(size);
     // The page draws the panel `SHELL_INSET` CSS px inside the window (room for the resize
     // handles) and zooms by `window.scale`, so the visible gap is the setting only if the
     // window itself sits that much closer to the edge.
@@ -917,8 +926,243 @@ fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
             dock,
         )
     };
+    // Move first, then resize: a resize event saves the window's position with its size,
+    // and it must not save the bar's position when the widget leaves the taskbar.
     *lock(&host.expected_pos) = Some(pos);
     let _ = window.set_position(PhysicalPosition::new(pos.0, pos.1));
+    let _ = window.set_size(size);
+}
+
+/// `minWidth` / `minHeight` of the widget window in `tauri.conf.json`.
+const MIN_WIDTH: f64 = 200.0;
+const MIN_HEIGHT: f64 = 140.0;
+
+/// The dock button: a one-line bar over the taskbar's empty part, or just above it. The
+/// free window's size and position in `window.json` are left alone, so undocking brings
+/// them back.
+fn place_bar(window: &WebviewWindow, host: &Host, settings: &Settings, monitor: &tauri::Monitor) {
+    let scale = monitor.scale_factor();
+    let place = BarPlace::parse(&settings.window.taskbar_place);
+    let saved = read_bar_spot(&host.user, place);
+    let (rect, used) = bar_rect(
+        monitor_rect(monitor),
+        work_rect(monitor.work_area()),
+        scale,
+        place,
+        saved,
+    );
+    if used != place {
+        log_line(
+            &host.user,
+            "no taskbar along the bottom edge (hidden or on another edge): the bar goes above the bottom edge",
+        );
+    }
+    host.bar_on_taskbar.store(
+        used == BarPlace::OnTaskbar,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    let _ = window.set_min_size(None::<PhysicalSize<u32>>);
+    *lock(&host.expected_pos) = Some((rect.x, rect.y));
+    let _ = window.set_position(PhysicalPosition::new(rect.x, rect.y));
+    let _ = window.set_size(PhysicalSize::new(rect.w as u32, rect.h as u32));
+    let _ = window.set_always_on_top(true);
+}
+
+fn monitor_rect(monitor: &tauri::Monitor) -> Rect {
+    Rect {
+        x: monitor.position().x,
+        y: monitor.position().y,
+        w: monitor.size().width as i32,
+        h: monitor.size().height as i32,
+    }
+}
+
+/// `taskbar.json` in the user folder: the bar's spot per place, after the user moved or
+/// resized it.
+fn read_bar_spot(dir: &Path, place: BarPlace) -> Option<BarSpot> {
+    let text = fs::read_to_string(dir.join("taskbar.json")).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let spot = value.get(place.key())?;
+    let offset = spot.get("offset")?.as_i64()?;
+    let width = spot.get("width")?.as_i64()?;
+    Some(BarSpot {
+        offset: i32::try_from(offset).ok()?,
+        width: i32::try_from(width).ok()?.max(1),
+    })
+}
+
+fn write_bar_spot(dir: &Path, place: BarPlace, spot: BarSpot) {
+    let mut value = fs::read_to_string(dir.join("taskbar.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    value[place.key()] = serde_json::json!({ "offset": spot.offset, "width": spot.width });
+    if let Ok(text) = serde_json::to_string_pretty(&value) {
+        if let Err(err) = fs::write(dir.join("taskbar.json"), text) {
+            log_line(dir, &format!("could not save taskbar.json: {err}"));
+        }
+    }
+}
+
+/// The place the bar is in now (`OnTaskbar` falls back when there is no bottom taskbar).
+fn bar_place_now(host: &Host) -> BarPlace {
+    if host.bar_on_taskbar.load(std::sync::atomic::Ordering::Relaxed) {
+        BarPlace::OnTaskbar
+    } else {
+        BarPlace::AboveTaskbar
+    }
+}
+
+/// Saves where the bar is after the user moved or resized it.
+fn remember_bar(window: &WebviewWindow, host: &Host) {
+    let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) else {
+        return;
+    };
+    let Some(monitor) = window.current_monitor().ok().flatten() else {
+        return;
+    };
+    write_bar_spot(
+        &host.user,
+        bar_place_now(host),
+        BarSpot {
+            offset: pos.x - monitor.position().x,
+            width: size.width as i32,
+        },
+    );
+}
+
+fn taskbar_docked(host: &Host) -> bool {
+    lock(&host.model).config.settings.window.taskbar_dock
+}
+
+/// Dragging the bar moves it sideways only. The page sends how far the pointer went since
+/// the drag started, in physical pixels; `start` and `end` bracket the drag.
+#[tauri::command(async)]
+fn drag_bar(app: AppHandle, host: State<std::sync::Arc<Host>>, phase: String, dx: f64) -> Result<(), String> {
+    let window = app
+        .get_webview_window("widget")
+        .ok_or_else(|| "no widget window".to_string())?;
+    if !taskbar_docked(&host) || lock(&host.model).config.settings.window.lock_position {
+        return Ok(());
+    }
+    let pos = window.outer_position().map_err(|err| err.to_string())?;
+    match phase.as_str() {
+        "start" => {
+            *lock(&host.bar_drag_from) = Some(pos.x);
+        }
+        "move" | "end" => {
+            let Some(from) = *lock(&host.bar_drag_from) else {
+                return Ok(());
+            };
+            let x = from + dx.round() as i32;
+            *lock(&host.expected_pos) = Some((x, pos.y));
+            window
+                .set_position(PhysicalPosition::new(x, pos.y))
+                .map_err(|err| err.to_string())?;
+            if phase == "end" {
+                *lock(&host.bar_drag_from) = None;
+                remember_bar(&window, &host);
+                // Clamp to the taskbar or work area and pick up a monitor change.
+                let settings = lock(&host.model).config.settings.clone();
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if let (Some(window), Some(host)) = (
+                        handle.get_webview_window("widget"),
+                        handle.try_state::<std::sync::Arc<Host>>(),
+                    ) {
+                        place_window(&window, host.inner(), &settings);
+                    }
+                });
+            }
+        }
+        other => return Err(format!("unknown drag phase '{other}'")),
+    }
+    Ok(())
+}
+
+/// Windows lets the taskbar come back above every topmost window when it is clicked, and a
+/// full-screen app should not have the bar on top of it. A light poll keeps the bar above
+/// the taskbar and steps it back behind a full-screen window.
+#[cfg(windows)]
+fn keep_bar_on_taskbar(app: AppHandle, host: std::sync::Arc<Host>) {
+    use windows_sys::Win32::Foundation::{HWND, RECT};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindow, GetWindowRect, SetWindowPos, GW_HWNDPREV,
+        HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    };
+
+    fn class_of(hwnd: HWND) -> String {
+        let mut buf = [0u16; 64];
+        let len = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        String::from_utf16_lossy(&buf[..len.max(0) as usize])
+    }
+
+    fn is_shell(class: &str) -> bool {
+        matches!(
+            class,
+            "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Progman" | "WorkerW"
+        )
+    }
+
+    std::thread::spawn(move || {
+        let mut behind = false;
+        loop {
+            std::thread::sleep(Duration::from_millis(250));
+            if !host.bar_on_taskbar.load(std::sync::atomic::Ordering::Relaxed)
+                || !taskbar_docked(&host)
+            {
+                behind = false;
+                continue;
+            }
+            let Some(window) = app.get_webview_window("widget") else {
+                continue;
+            };
+            let Ok(raw) = window.hwnd() else { continue };
+            let ours = raw.0 as HWND;
+            let monitor_size = window
+                .current_monitor()
+                .ok()
+                .flatten()
+                .map(|m| (*m.position(), *m.size()));
+            let fg = unsafe { GetForegroundWindow() };
+            if fg.is_null() || fg == ours {
+                continue;
+            }
+            let class = class_of(fg);
+            let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            let full_screen = !is_shell(&class)
+                && unsafe { GetWindowRect(fg, &mut rect) } != 0
+                && monitor_size.is_some_and(|(pos, size)| {
+                    rect.left <= pos.x
+                        && rect.top <= pos.y
+                        && rect.right >= pos.x + size.width as i32
+                        && rect.bottom >= pos.y + size.height as i32
+                });
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            if full_screen {
+                if !behind {
+                    unsafe { SetWindowPos(ours, HWND_NOTOPMOST, 0, 0, 0, 0, flags) };
+                    behind = true;
+                }
+                continue;
+            }
+            // Is a taskbar window above ours in the z-order?
+            let mut covered = false;
+            let mut above = unsafe { GetWindow(ours, GW_HWNDPREV) };
+            while !above.is_null() {
+                if matches!(class_of(above).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+                    covered = true;
+                    break;
+                }
+                above = unsafe { GetWindow(above, GW_HWNDPREV) };
+            }
+            if covered || behind {
+                unsafe { SetWindowPos(ours, HWND_TOPMOST, 0, 0, 0, 0, flags) };
+                behind = false;
+            }
+        }
+    });
 }
 
 /// Transparent border around the panel, in CSS px before `window.scale` (`.shell` padding
@@ -963,6 +1207,10 @@ fn on_window_moved(app: &AppHandle, host: &Host, x: i32, y: i32) {
             return;
         }
     }
+    if taskbar_docked(host) {
+        on_bar_moved(app, host, y);
+        return;
+    }
     let mut model = lock(&host.model);
     if model.config.settings.window.lock_position {
         drop(model);
@@ -1005,6 +1253,29 @@ fn on_window_moved(app: &AppHandle, host: &Host, x: i32, y: i32) {
         }
     });
     let _ = settings;
+}
+
+/// The bar moved by something other than our own placement (a left-edge resize, or the
+/// system): keep it on its row and remember where it is.
+fn on_bar_moved(app: &AppHandle, host: &Host, y: i32) {
+    let Some(window) = app.get_webview_window("widget") else {
+        return;
+    };
+    let expected = *lock(&host.expected_pos);
+    let off_row = expected.is_some_and(|(_, ey)| (ey - y).abs() > 4);
+    let locked = lock(&host.model).config.settings.window.lock_position;
+    if off_row || locked {
+        let settings = lock(&host.model).config.settings.clone();
+        if locked {
+            if let Some(pos) = expected {
+                let _ = window.set_position(PhysicalPosition::new(pos.0, pos.1));
+            }
+        } else {
+            place_window(&window, host, &settings);
+        }
+        return;
+    }
+    remember_bar(&window, host);
 }
 
 /// The menu from `tray.json`, used by the tray icon and by a right-click on the widget.
@@ -1440,6 +1711,8 @@ pub fn run() {
                 tray_command: Mutex::new(HashMap::new()),
                 expected_pos: Mutex::new(None),
                 window_ready: std::sync::atomic::AtomicBool::new(false),
+                bar_on_taskbar: std::sync::atomic::AtomicBool::new(false),
+                bar_drag_from: Mutex::new(None),
                 cli: Mutex::new(cli),
                 cli_gate: Mutex::new(()),
             });
@@ -1450,6 +1723,8 @@ pub fn run() {
                 remember_notice(&host, format!("Tray icon is not available: {err}"));
             }
             apply_window(app.handle(), &host);
+            #[cfg(windows)]
+            keep_bar_on_taskbar(app.handle().clone(), host.clone());
             let app_handle = app.handle().clone();
             log_line(&user, &format!("started, build {}", lock(&host.model).version));
             std::thread::spawn(move || {
@@ -1489,7 +1764,8 @@ pub fn run() {
             show_menu,
             open_provider_setup,
             open_provider_link,
-            run_provider_setup
+            run_provider_setup,
+            drag_bar
         ])
         .build(tauri::generate_context!())
         .expect("the widget failed to start")
@@ -1508,6 +1784,12 @@ pub fn run() {
                     }
                     WindowEvent::Resized(size) => {
                         if !host.window_ready.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
+                        if taskbar_docked(&host) {
+                            if let Some(window) = app.get_webview_window("widget") {
+                                remember_bar(&window, &host);
+                            }
                             return;
                         }
                         let pos = app

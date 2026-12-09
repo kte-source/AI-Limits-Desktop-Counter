@@ -26,6 +26,7 @@ pub const LAYOUTS: &[&str] = &["compact", "minimal"];
 pub const RETIRED_LAYOUTS: &[(&str, &str)] = &[("cards", "compact")];
 pub const MOTIONS: &[&str] = &["full", "calm", "off"];
 pub const DOCKS: &[&str] = &["top-left", "top-right", "bottom-left", "bottom-right", "free"];
+pub const TASKBAR_PLACES: &[&str] = &["on-taskbar", "above-taskbar"];
 pub const BRIDGE_PREFER: &[&str] = &["stable", "testing", "any"];
 
 pub const BUILTIN_THEMES: &[(&str, &str)] = &[
@@ -80,6 +81,16 @@ pub struct WindowSettings {
     pub opacity: f64,
     pub click_through: bool,
     pub show_header: bool,
+    /// The widget is a one-line bar at the bottom of the screen (the dock button).
+    #[serde(default)]
+    pub taskbar_dock: bool,
+    /// Where that bar goes: `on-taskbar` (over the taskbar's empty part) or `above-taskbar`.
+    #[serde(default = "default_taskbar_place")]
+    pub taskbar_place: String,
+}
+
+fn default_taskbar_place() -> String {
+    "on-taskbar".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -121,6 +132,7 @@ impl Settings {
             "window.lockPosition" => self.window.lock_position,
             "window.clickThrough" => self.window.click_through,
             "window.showHeader" => self.window.show_header,
+            "window.taskbarDock" => self.window.taskbar_dock,
             "refresh.enabled" => self.refresh.enabled,
             "refresh.onStart" => self.refresh.on_start,
             "startWithWindows" => self.start_with_windows,
@@ -136,6 +148,7 @@ impl Settings {
             "window.lockPosition" => self.window.lock_position = value,
             "window.clickThrough" => self.window.click_through = value,
             "window.showHeader" => self.window.show_header = value,
+            "window.taskbarDock" => self.window.taskbar_dock = value,
             "refresh.enabled" => self.refresh.enabled = value,
             "refresh.onStart" => self.refresh.on_start = value,
             "startWithWindows" => self.start_with_windows = value,
@@ -149,6 +162,7 @@ impl Settings {
     pub fn get_choice(&self, path: &str) -> Option<String> {
         Some(match path {
             "window.dock" => self.window.dock.clone(),
+            "window.taskbarPlace" => self.window.taskbar_place.clone(),
             "layout" => self.layout.clone(),
             "theme" => self.theme.clone(),
             "motion" => self.motion.clone(),
@@ -160,6 +174,7 @@ impl Settings {
     pub fn set_choice(&mut self, path: &str, value: &str) -> bool {
         let ok = match path {
             "window.dock" => DOCKS.contains(&value),
+            "window.taskbarPlace" => TASKBAR_PLACES.contains(&value),
             "layout" => LAYOUTS.contains(&value),
             "motion" => MOTIONS.contains(&value),
             "bridge.prefer" => BRIDGE_PREFER.contains(&value),
@@ -171,6 +186,7 @@ impl Settings {
         }
         match path {
             "window.dock" => self.window.dock = value.to_string(),
+            "window.taskbarPlace" => self.window.taskbar_place = value.to_string(),
             "layout" => self.layout = value.to_string(),
             "motion" => self.motion = value.to_string(),
             "bridge.prefer" => self.bridge.prefer = value.to_string(),

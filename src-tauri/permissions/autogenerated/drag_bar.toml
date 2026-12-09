@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-drag-bar"
+description = "Enables the drag_bar command without any pre-configured scope."
+commands.allow = ["drag_bar"]
+
+[[permission]]
+identifier = "deny-drag-bar"
+description = "Denies the drag_bar command without any pre-configured scope."
+commands.deny = ["drag_bar"]

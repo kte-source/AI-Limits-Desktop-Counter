@@ -20,7 +20,9 @@
         "scale": { "type": "number", "minimum": 0.75, "maximum": 2 },
         "opacity": { "type": "number", "minimum": 0.4, "maximum": 1 },
         "clickThrough": { "type": "boolean" },
-        "showHeader": { "type": "boolean" }
+        "showHeader": { "type": "boolean" },
+        "taskbarDock": { "type": "boolean" },
+        "taskbarPlace": { "type": "string", "enum": ["on-taskbar", "above-taskbar"] }
       },
       "required": ["alwaysOnTop", "dock", "margin", "lockPosition", "scale", "opacity", "clickThrough", "showHeader"]
     },

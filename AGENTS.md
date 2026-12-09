@@ -118,6 +118,22 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261210.1` (merged into `main` under the owner's standing "push to main" rule),
+  `claude/project-thread-gd2xqx`: a **dock button** (⇲) next to Refresh, and "Dock to the
+  taskbar" in the tray and settings, turns the widget into one line at the bottom of the
+  screen; ⇱ undocks and restores the previous size, position and corner (`window.json` is
+  not touched while docked). `window.taskbarPlace` `on-taskbar` (default) draws the bar
+  over the empty part of a bottom taskbar, left of a centered taskbar's icons, as a topmost
+  window (no taskbar widget API on Windows 11); a Windows-only 250 ms poll puts it back
+  above the taskbar after a taskbar click and behind full-screen apps. `above-taskbar` is a
+  work-area-wide strip (also the fallback without a bottom taskbar). The bar is dragged
+  sideways only (`drag_bar`), its ends resize it, its spot is in `taskbar.json`. Checked
+  here: `cargo test --workspace` (bar geometry tests), `cargo check` for the Windows MSVC
+  target, typecheck, build, `npm run test:scripts`, Playwright shots (`bar-*.png`), and the
+  real app under Xvfb (docked as a 1920×32 strip at the bottom, the fallback, with
+  `window.json` kept). **Untested on Windows:** the bar over the real taskbar, the
+  topmost poll and full-screen step-back, the default spot next to the Start button and
+  Widgets, sideways drag, other DPI scales; see `docs/windows-checklist.md`.
 - `build-261210.0` (merged into `main` under the owner's standing "push to main" rule),
   `claude/project-thread-ekj2vi`: one-click **Install** and **Log in** buttons in a
   provider's setup panel, like AgenticOS's Help view. Provider files get
@@ -250,6 +266,11 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 - **Antigravity install command:** no documented Windows one-liner was readable, so the
   panel offers "Open install page" instead of an Install button. Add `installCommand` when
   Google documents one.
+- **Taskbar bar spot:** the default spot on the taskbar is a guess (176 px for the Widgets
+  button, 230 px kept free before the centered icons). Finding the Start button through UI
+  Automation would place it exactly; decide after the owner's Windows test.
+- **Above-taskbar strip as an app bar:** it does not reserve screen space, so maximized
+  windows go under it. Registering it with `SHAppBarMessage` would push them up.
 - **Code signing:** an unsigned installer triggers SmartScreen. Decide later.
 - **Logins per folder:** AgenticOS keeps a separate CLI login per instance
   (`CODEX_HOME`, Claude config folder). The widget uses the CLIs' default folders unless a

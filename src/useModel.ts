@@ -119,6 +119,10 @@ function useBrowserModel(active: boolean): Model {
     if (layout === "compact" || layout === "minimal") settings.layout = layout;
     if (theme) settings.theme = theme;
     if (motion === "full" || motion === "calm" || motion === "off") settings.motion = motion;
+    const bar = params.get("bar");
+    if (bar === "on-taskbar" || bar === "above-taskbar") {
+      settings.window = { ...settings.window, taskbarDock: true, taskbarPlace: bar };
+    }
     return { settings, fixture: fixture ?? (settings.demo ? "demo" : null) };
   }, []);
   const [settings, setSettings] = useState<Settings>(initial.settings);
@@ -169,6 +173,7 @@ function useBrowserModel(active: boolean): Model {
     },
     runProviderSetup: async () => strings.setupDesktopOnly,
     startResize: () => {},
+    dragBar: () => {},
     actionError: null,
   };
 }
@@ -314,6 +319,9 @@ function useDesktopModel(active: boolean): Model {
         console.error(`[widget] run_provider_setup ${id} ${step} failed:`, err);
         return message;
       }
+    },
+    dragBar: (phase, dx) => {
+      void action("drag_bar", { phase, dx });
     },
     startResize: (direction) => {
       void (async () => {

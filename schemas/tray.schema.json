@@ -51,6 +51,7 @@
                 "window.lockPosition",
                 "window.clickThrough",
                 "window.showHeader",
+                "window.taskbarDock",
                 "refresh.enabled",
                 "refresh.onStart",
                 "startWithWindows",
@@ -69,7 +70,7 @@
             "label": { "type": "string", "minLength": 1 },
             "setting": {
               "type": "string",
-              "enum": ["window.dock", "layout", "theme", "motion", "bridge.prefer"]
+              "enum": ["window.dock", "window.taskbarPlace", "layout", "theme", "motion", "bridge.prefer"]
             },
             "options": {
               "type": "array",

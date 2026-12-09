@@ -146,6 +146,73 @@ button { cursor: pointer; }
 .minimal-numbers { display: flex; gap: 10px; align-items: baseline; margin-left: auto; }
 .minimal-window { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 
+/* Docked bar: one line at the bottom of the screen. The window is exactly the bar, so the
+   shell has no transparent border; the end handles sit over the bar's ends. */
+.bar-shell { padding: 0; }
+.bar-shell .panel.bar {
+  height: 100%;
+  overflow: hidden;
+  padding: 0 4px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--r-s);
+}
+.bar-shell[data-place="above-taskbar"] .panel.bar { border-radius: var(--r-s) var(--r-s) 0 0; }
+.resize-handle.bar-w,
+.resize-handle.bar-e { top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.resize-handle.bar-w { left: 0; }
+.resize-handle.bar-e { right: 0; }
+.bar-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.bar-demo { flex: none; }
+.bar-provider {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar-provider + .bar-provider {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+.bar-provider .identity .tile { --tile-size: 20px; --fs-tile: 8.5px; border-radius: 6px; }
+.bar-provider .issue { margin: 0; font-size: var(--fs-foot); max-width: 18em; overflow: hidden; text-overflow: ellipsis; }
+.bar-line[data-overflow="true"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.bar-windows { display: inline-flex; align-items: center; gap: 10px; }
+.bar-window { display: inline-flex; align-items: center; gap: 5px; }
+.bar-window .window-label { text-transform: none; letter-spacing: 0.02em; }
+.bar-window .figure { font-size: var(--fs-small); }
+.bar-window .plasma { --meter-h: 4px; width: 34px; }
+/* On the taskbar (about 48 px high) each provider's windows stack in two short rows:
+   name, percent, meter. */
+.bar-shell[data-place="on-taskbar"] .bar-line { gap: 10px; }
+.bar-shell[data-place="on-taskbar"] .bar-provider { gap: 6px; }
+.bar-shell[data-place="on-taskbar"] .bar-provider + .bar-provider { padding-left: 10px; }
+.bar-shell[data-place="on-taskbar"] .bar-windows {
+  display: inline-grid;
+  grid-template-columns: auto auto 24px;
+  column-gap: 5px;
+  row-gap: 1px;
+  align-items: center;
+}
+.bar-shell[data-place="on-taskbar"] .bar-window { display: contents; }
+.bar-shell[data-place="on-taskbar"] .bar-window .window-label { font-size: var(--fs-micro); }
+.bar-shell[data-place="on-taskbar"] .bar-window .figure { font-size: var(--fs-foot); line-height: 1.25; text-align: right; }
+.bar-shell[data-place="on-taskbar"] .bar-window .plasma { width: 24px; }
+.bar-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+.bar-actions .icon-button { width: 24px; height: 24px; }
+.bar-notice { margin: 0 4px 0 0; font-size: var(--fs-foot); cursor: help; }
+
 .notice-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 .empty { margin: 12px 0; }
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Strings } from "../locale/en";
 import { formatClock } from "../format";
 import type { Model, ResizeEdge } from "../types";
+import { Bar } from "./Bar";
 import { ProviderCard } from "./ProviderCard";
 
 /** Edges and corners with a resize handle; the ones that only move the far edge stay when the position is locked. */
@@ -46,6 +47,10 @@ export function Widget({ model, strings, preview }: Props) {
     );
   }
   if (!snapshot) return <p className="shell muted">{strings.loading}</p>;
+
+  if (snapshot.settings.window.taskbarDock && !preview) {
+    return <Bar model={model} snapshot={snapshot} strings={strings} />;
+  }
 
   const narrow = width < 220;
   const layout = narrow ? "minimal" : snapshot.settings.layout === "minimal" ? "minimal" : "compact";
@@ -108,9 +113,22 @@ export function Widget({ model, strings, preview }: Props) {
               ) : null}
             </div>
             <div className="header-actions">
-              <button className="icon-button" type="button" aria-label={strings.refresh} onClick={model.refresh}>
+              <button className="icon-button" type="button" aria-label={strings.refresh} title={strings.refresh} onClick={model.refresh}>
                 <span className="spin">↻</span>
               </button>
+              {preview ? null : (
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label={strings.dockBar}
+                  title={strings.dockBar}
+                  onClick={() =>
+                    model.updateSettings({ ...snapshot.settings, window: { ...snapshot.settings.window, taskbarDock: true } })
+                  }
+                >
+                  <span aria-hidden="true">⇲</span>
+                </button>
+              )}
             </div>
           </header>
         ) : null}
