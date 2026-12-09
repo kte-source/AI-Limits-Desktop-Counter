@@ -196,7 +196,7 @@ try {
   const taskbarBg = () => page.evaluate(() => { document.documentElement.style.background = "#1c1c1c"; });
   for (const [place, width, height, fixture] of [
     ["on-taskbar", 620, 48, "demo"],
-    ["above-taskbar", 1280, 32, "demo"],
+    ["above-taskbar", 1920, 32, "demo"],
     ["on-taskbar", 620, 48, "error"],
   ]) {
     await page.setViewportSize({ width, height });
@@ -207,6 +207,11 @@ try {
     const rows = await page.locator(".bar-provider").evaluateAll((nodes) => new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size);
     if (rows > 1) throw new Error(`${place} bar has ${rows} rows`);
     await page.getByRole("button", { name: "Undock" }).waitFor();
+    if (place === "above-taskbar") {
+      // The strip's line is centered on the screen.
+      const middle = (line.x + line.width / 2) - width / 2;
+      if (Math.abs(middle) > 2) throw new Error(`the strip's line is ${middle}px off center`);
+    }
     await page.screenshot({ path: `${out}/bar-${place}-${fixture}.png` });
   }
   await page.getByText("not logged in", { exact: false }).first().waitFor();

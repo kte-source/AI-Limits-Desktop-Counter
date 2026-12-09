@@ -201,6 +201,15 @@ button { cursor: pointer; }
   border-radius: var(--r-s);
 }
 .bar-shell[data-place="above-taskbar"] .panel.bar { border-radius: var(--r-s) var(--r-s) 0 0; }
+/* The strip spans the screen: its line sits in the middle, the buttons at the right end. */
+.bar-shell[data-place="above-taskbar"] .panel.bar {
+  display: grid;
+  grid-template-columns: minmax(var(--bar-side, 0px), 1fr) minmax(0, max-content) minmax(var(--bar-side, 0px), 1fr);
+  column-gap: 8px;
+  padding: 0 4px;
+}
+.bar-shell[data-place="above-taskbar"] .bar-line { grid-column: 2; }
+.bar-shell[data-place="above-taskbar"] .bar-actions { grid-column: 3; justify-self: end; }
 .resize-handle.bar-w,
 .resize-handle.bar-e { top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .resize-handle.bar-w { left: 0; }
