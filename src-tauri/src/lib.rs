@@ -9,11 +9,11 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 #[cfg(windows)]
-use ai_limits_core::CREATE_NO_WINDOW;
+use ai_limits_core::{CREATE_NEW_CONSOLE, CREATE_NO_WINDOW};
 use ai_limits_core::{
     after_failure, after_success, assemble, choose_instance, copy_missing, dir_stamp,
     dock_position, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
-    load_config, merge_reading, prepare_command, probe, read_limits, read_provider,
+    load_config, locate_program, merge_reading, prepare_command, probe, terminal_line, read_limits, read_provider,
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
     BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
@@ -410,6 +410,9 @@ impl Host {
                 }
             }
         }
+        if !planned.is_empty() {
+            refresh_registry_path();
+        }
         for (provider, slot) in planned {
             let id = provider.id.clone();
             let report = read_provider(&provider, now);
@@ -644,6 +647,129 @@ fn open_provider_link(host: State<std::sync::Arc<Host>>, id: String, key: String
         log_line(&host.user, &format!("open {target}: {err}"));
         err
     })
+}
+
+/// The PATH saved in the Windows registry (user and machine). A CLI installed from the
+/// setup panel lands there, and the widget's own PATH is from when it started.
+fn refresh_registry_path() {
+    #[cfg(windows)]
+    {
+        use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+        use winreg::RegKey;
+        let read = |root, key: &str| -> String {
+            RegKey::predef(root)
+                .open_subkey(key)
+                .and_then(|key| key.get_value::<String, _>("Path"))
+                .unwrap_or_default()
+        };
+        let machine = read(
+            HKEY_LOCAL_MACHINE,
+            r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+        );
+        let user = read(HKEY_CURRENT_USER, "Environment");
+        ai_limits_core::set_extra_path(&format!("{machine};{user}"));
+    }
+}
+
+/// The Install and Log in buttons of a provider's setup panel. The page passes only the
+/// provider id and the step; the command comes from the provider file (`setup`). It runs
+/// in a new, visible terminal that stays open, so the user sees prompts, progress and the
+/// browser login, and closes it when done.
+#[tauri::command(async)]
+fn run_provider_setup(host: State<std::sync::Arc<Host>>, id: String, step: String) -> Result<(), String> {
+    let provider = {
+        let model = lock(&host.model);
+        model.config.providers.iter().find(|provider| provider.id == id).cloned()
+    };
+    let Some(provider) = provider else {
+        return Err(format!("unknown provider '{id}'"));
+    };
+    let result = setup_launch(&provider, &step).and_then(|(title, program, args, env)| {
+        log_line(&host.user, &format!("{id}: {step}: {program} {}", args.join(" ")));
+        open_terminal(&title, &program, &args, &env)
+    });
+    if let Err(err) = &result {
+        log_line(&host.user, &format!("{id}: {step} failed: {err}"));
+    }
+    result
+}
+
+type Launch = (String, String, Vec<String>, Vec<(String, String)>);
+
+fn setup_launch(provider: &ProviderConfig, step: &str) -> Result<Launch, String> {
+    refresh_registry_path();
+    let setup = provider.setup.as_ref();
+    let env: Vec<(String, String)> = provider
+        .command
+        .as_ref()
+        .map(|command| {
+            command
+                .env
+                .iter()
+                .filter_map(|(key, value)| value.as_str().map(|text| (key.clone(), text.to_string())))
+                .collect()
+        })
+        .unwrap_or_default();
+    match step {
+        "install" => {
+            let install = setup
+                .and_then(|setup| setup.install_command.as_ref())
+                .ok_or_else(|| format!("{} has no install command", provider.name))?;
+            if locate_program(&install.program, &[]).is_none() {
+                return Err(format!("{} was not found on this computer", install.program));
+            }
+            Ok((
+                format!("Install {}", provider.name),
+                install.program.clone(),
+                install.args.clone(),
+                Vec::new(),
+            ))
+        }
+        "login" => {
+            let args = setup
+                .and_then(|setup| setup.login_args.clone())
+                .ok_or_else(|| format!("{} has no log in command", provider.name))?;
+            let command = provider
+                .command
+                .as_ref()
+                .ok_or_else(|| format!("{} has no program", provider.name))?;
+            let found = locate_program(&command.program, &command.paths).ok_or_else(|| {
+                format!("{} is not installed. Install it first.", command.program)
+            })?;
+            Ok((
+                format!("Log in {}", provider.name),
+                found.display().to_string(),
+                args,
+                env,
+            ))
+        }
+        other => Err(format!("unknown setup step '{other}'")),
+    }
+}
+
+fn open_terminal(title: &str, program: &str, args: &[String], env: &[(String, String)]) -> Result<(), String> {
+    let line = terminal_line(title, program, args)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = std::process::Command::new("cmd.exe");
+        command.raw_arg(&line).creation_flags(CREATE_NEW_CONSOLE);
+        if let Some(home) = std::env::var_os("USERPROFILE") {
+            command.current_dir(home);
+        }
+        for (key, value) in env {
+            command.env(key, value);
+        }
+        if let Some(path) = ai_limits_core::child_path() {
+            command.env("PATH", path);
+        }
+        command.spawn().map(|_| ()).map_err(|err| err.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (line, env);
+        Err("Opening a terminal works only on Windows.".into())
+    }
 }
 
 fn open_path(path: &Path) -> Result<(), String> {
@@ -1362,7 +1488,8 @@ pub fn run() {
             open_log,
             show_menu,
             open_provider_setup,
-            open_provider_link
+            open_provider_link,
+            run_provider_setup
         ])
         .build(tauri::generate_context!())
         .expect("the widget failed to start")

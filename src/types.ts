@@ -89,7 +89,13 @@ export interface BridgeInfo {
 export interface ProviderSetup {
   install?: string;
   login?: string;
+  /** Run in a new terminal by the Install button. */
+  installCommand?: { program: string; args?: string[] };
+  /** The Log in button runs the provider's program with these arguments in a new terminal. */
+  loginArgs?: string[];
 }
+
+export type SetupStep = "install" | "login";
 
 export interface CatalogEntry {
   id: string;
@@ -137,6 +143,8 @@ export interface Model {
   openProviderSetup: (id: string) => void;
   /** Opens a link from the provider file (`links`), by its key. */
   openProviderLink: (id: string, key: string) => void;
+  /** Install or Log in from a provider's setup panel: opens a terminal. Resolves to an error message, or null. */
+  runProviderSetup: (id: string, step: SetupStep) => Promise<string | null>;
   /** Starts resizing the window from an edge or corner. */
   startResize: (direction: ResizeEdge) => void;
   desktopNote: string | null;

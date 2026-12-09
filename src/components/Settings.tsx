@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import type { Strings } from "../locale/en";
-import type { CatalogEntry, Model, Settings as SettingsData, Snapshot } from "../types";
+import type { CatalogEntry, Model, SetupStep, Settings as SettingsData, Snapshot } from "../types";
 import { Widget } from "./Widget";
 
 const INTERVALS = [5, 10, 15, 30, 60, 120];
@@ -437,6 +437,18 @@ function ProviderSetupPanel({
         : strings.setupSourceNone;
   const program = provider.program ?? provider.id;
   const usage = provider.links?.usage;
+  const installPage = provider.links?.install;
+  const install = provider.setup?.installCommand;
+  const loginArgs = provider.setup?.loginArgs;
+  const [status, setStatus] = useState<{ step: SetupStep; error: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = (step: SetupStep) => {
+    setBusy(true);
+    void model
+      .runProviderSetup(provider.id, step)
+      .then((error) => setStatus({ step, error }))
+      .finally(() => setBusy(false));
+  };
   return (
     <div
       className="provider-setup"
@@ -457,9 +469,35 @@ function ProviderSetupPanel({
           <span className="setup-label">{strings.setupInstall}</span> {provider.setup.install}
         </p>
       ) : null}
+      {install ? <p className="setup-command mono">{strings.setupRuns([install.program, ...(install.args ?? [])].join(" "))}</p> : null}
       {provider.setup?.login ? (
         <p>
           <span className="setup-label">{strings.setupLogin}</span> {provider.setup.login}
+        </p>
+      ) : null}
+      {loginArgs ? <p className="setup-command mono">{strings.setupRuns([program, ...loginArgs].join(" "))}</p> : null}
+      {install || loginArgs ? (
+        <div className="actions setup-run">
+          {install ? (
+            <button type="button" className={`choice${provider.installed ? "" : " primary"}`} disabled={busy} onClick={() => run("install")}>
+              {strings.setupInstallButton}
+            </button>
+          ) : null}
+          {loginArgs ? (
+            <button type="button" className={`choice${provider.installed ? " primary" : ""}`} disabled={busy} onClick={() => run("login")}>
+              {strings.setupLoginButton}
+            </button>
+          ) : null}
+          {status && !status.error ? (
+            <button type="button" className="choice" onClick={() => model.refreshProvider(provider.id)}>
+              {strings.setupCheckNow}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {status ? (
+        <p className={status.error ? "setup-status error" : "setup-status"} role="status">
+          {status.error ? strings.setupFailed(status.error) : strings.setupOpened(status.step)}
         </p>
       ) : null}
       <p className="muted foot">{strings.setupFile(provider.id)}</p>
@@ -467,6 +505,11 @@ function ProviderSetupPanel({
         {snapshot.demo ? (
           <button type="button" className="choice" onClick={() => update({ ...settings, demo: false })}>
             {strings.setupDemoOff}
+          </button>
+        ) : null}
+        {installPage ? (
+          <button type="button" className="choice" onClick={() => model.openProviderLink(provider.id, "install")}>
+            {strings.openInstallPage}
           </button>
         ) : null}
         {usage ? (

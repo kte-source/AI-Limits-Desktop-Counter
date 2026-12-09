@@ -12,7 +12,18 @@
   },
   "timeoutSeconds": 30,
   "setup": {
-    "install": "Grok CLI (the grok command).",
-    "login": "Open a terminal, run grok once and sign in with your xAI account."
+    "install": "Grok CLI, the grok command (xAI's PowerShell installer from x.ai).",
+    "login": "Start grok once and sign in with your xAI account in the browser.",
+    "installCommand": {
+      "program": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "irm https://x.ai/cli/unified/install.ps1 | iex"
+      ]
+    },
+    "loginArgs": []
   }
 }

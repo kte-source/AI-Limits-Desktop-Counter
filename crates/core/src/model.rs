@@ -213,7 +213,8 @@ pub struct ProviderConfig {
     pub setup: Option<ProviderSetup>,
 }
 
-/// Plain-text steps a provider file gives the user: how to install its CLI and log in.
+/// Steps a provider file gives the user: how to install its CLI and log in, as text and,
+/// optionally, as commands the setup panel runs in a visible terminal on a click.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProviderSetup {
@@ -221,6 +222,21 @@ pub struct ProviderSetup {
     pub install: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
+    /// The "Install" button: a command run in a new terminal window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_command: Option<SetupCommand>,
+    /// The "Log in" button: the provider's own program (`command`) with these arguments,
+    /// run in a new terminal window. An empty list starts the program alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_args: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetupCommand {
+    pub program: String,
+    #[serde(default)]
+    pub args: Vec<String>,
 }
 
 fn default_timeout() -> u64 {
