@@ -61,7 +61,7 @@ export interface BridgeSettings {
 export interface Settings {
   window: WindowSettings;
   refresh: RefreshSettings;
-  layout: "compact" | "cards" | "minimal";
+  layout: "compact" | "minimal";
   theme: string;
   motion: "full" | "calm" | "off";
   lowThreshold: number;
@@ -86,11 +86,21 @@ export interface BridgeInfo {
   readOnly: boolean;
 }
 
+export interface ProviderSetup {
+  install?: string;
+  login?: string;
+}
+
 export interface CatalogEntry {
   id: string;
   name: string;
   tile: string;
   installed: boolean;
+  /** `builtin:<id>` or `command`. */
+  reader: string;
+  program?: string;
+  setup?: ProviderSetup;
+  links: Record<string, string>;
 }
 
 export interface Snapshot {
@@ -106,9 +116,13 @@ export interface Snapshot {
   source: "demo" | "bridge" | "none" | string;
 }
 
+export type ResizeEdge = "North" | "South" | "East" | "West" | "NorthEast" | "NorthWest" | "SouthEast" | "SouthWest";
+
 export interface Model {
   snapshot: Snapshot | null;
   error: string | null;
+  /** Last failed action (menu, link, resize); shown as a notice, full error in the console. */
+  actionError: string | null;
   refreshing: boolean;
   desktop: boolean;
   updateSettings: (settings: Settings) => void;
@@ -117,5 +131,13 @@ export interface Model {
   openConfig: () => void;
   openLog: () => void;
   reloadConfig: () => void;
+  /** Right-click on the widget: the tray menu at the cursor. */
+  showMenu: () => void;
+  /** Opens settings at a provider's setup steps. */
+  openProviderSetup: (id: string) => void;
+  /** Opens a link from the provider file (`links`), by its key. */
+  openProviderLink: (id: string, key: string) => void;
+  /** Starts resizing the window from an edge or corner. */
+  startResize: (direction: ResizeEdge) => void;
   desktopNote: string | null;
 }

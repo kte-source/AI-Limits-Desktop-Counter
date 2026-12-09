@@ -120,3 +120,30 @@ the remote (the repository uses SHA-256). The `.cmd` files run the script as the
 single line, because a checkout may rewrite a batch file while `cmd` is reading it. Source
 and build are separate steps so a later switch to prebuilt release downloads replaces only
 those.
+
+## 2026-12-09: Two layouts, every number named, and setup steps behind the provider name
+
+After the owner's first test on Windows (demo data):
+
+- The `cards` layout is removed; `compact` and `minimal` stay. A user `settings.json` that
+  still says `cards` loads as `compact`, and a user `tray.json` loses that menu option on
+  load; both are logged, the files on disk are not rewritten.
+- Compact and minimal show each window's short name ("5h", "Week", or the source's label)
+  next to its percent, because two bare percentages could not be told apart.
+- Clicking a provider's tile or name opens settings at that provider: where its numbers
+  come from now (demo, AgenticOS, or nothing), the ways to connect it (AgenticOS today;
+  direct CLI reading marked "not built yet" until stage 2), and install and login steps
+  from an optional `setup` object in the provider file, so a modded provider can describe
+  its own setup. The usage link opens only a `links` entry of the provider file
+  (`https://`), never a URL the page passes in.
+- Right-click on the widget opens the tray menu (built from `tray.json`, same item ids).
+- The widget draws its own resize handles in the window's transparent 8 px border (edges
+  12 px, corners 18 px, resize cursors) and calls the window's resize drag, instead of
+  relying on the thin native border of a frameless window. With Lock position on, only
+  the right, bottom and bottom-right handles remain, because they do not move the window.
+- Scrollbars are thin with an accent-colored thumb, from tokens.
+- "Margin" worked only for a docked window and measured to the invisible border, so the
+  visible gap was 8 px larger than set and dragging (which switches to Free) made it do
+  nothing. It is now "Gap from screen edge": the app subtracts the border (scaled with
+  `window.scale`), so the visible gap equals the setting, and settings disables the field
+  with a note while Dock is Free.

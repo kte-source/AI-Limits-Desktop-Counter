@@ -38,23 +38,36 @@ try {
   await page.getByText("38%", { exact: false }).first().waitFor();
   await page.getByText("Running out").first().waitFor();
   await page.getByText("Demo · 11:00").waitFor();
+  // Every percentage says which window it is.
+  const labels = await page.locator('[data-provider="claude-code"] .compact-window .window-label').allTextContents();
+  if (labels.join(",") !== "5h,Week") throw new Error(`compact labels are ${labels}`);
   await page.screenshot({ path: `${out}/compact-reactor.png` });
+
+  // The resize handles carry real resize cursors.
+  const cursors = await page.locator(".resize-handle").evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).cursor));
+  for (const cursor of ["ns-resize", "ew-resize", "nwse-resize", "nesw-resize"]) {
+    if (!cursors.includes(cursor)) throw new Error(`no ${cursor} handle: ${cursors}`);
+  }
+  const corner = await page.locator(".resize-handle.se").boundingBox();
+  if (!corner || corner.width < 18 || corner.height < 18) throw new Error("the corner handle is too small");
 
   await page.getByRole("button", { name: "Refresh" }).click();
   await page.locator('.panel[data-refreshing="true"]').waitFor({ timeout: 2000 });
   await page.locator('.panel[data-refreshing="false"]').waitFor({ timeout: 2000 });
 
-  await page.setViewportSize({ width: 400, height: 920 });
-  await open("?demo=1&layout=cards&theme=reactor");
-  await page.getByText("Max plan").waitFor();
-  await page.getByText("62% used").waitFor();
-  await page.getByText("resets in 2 h 14 min").waitFor();
-  await page.getByText("Running out").waitFor();
-  await page.screenshot({ path: `${out}/cards-reactor.png` });
+  // A short window scrolls; the scrollbar uses the theme's accent, not the system grey.
+  await page.setViewportSize({ width: 360, height: 300 });
+  await open("?demo=1&layout=compact&theme=reactor");
+  const scroll = await page.locator(".panel").evaluate((el) => ({ over: el.scrollHeight > el.clientHeight, color: getComputedStyle(el).scrollbarColor }));
+  if (!scroll.over) throw new Error("expected the panel to scroll at 300 px");
+  if (!scroll.color.startsWith("rgba(")) throw new Error(`scrollbar color is ${scroll.color}`);
+  await page.screenshot({ path: `${out}/scroll.png` });
 
   await page.setViewportSize({ width: 360, height: 320 });
   await open("?demo=1&layout=minimal&theme=reactor");
   await page.locator(".plasma").waitFor({ state: "detached" });
+  const minimalLabels = await page.locator('[data-provider="codex"] .minimal-window .window-label').allTextContents();
+  if (minimalLabels.join(",") !== "5h,Week") throw new Error(`minimal labels are ${minimalLabels}`);
   await page.screenshot({ path: `${out}/minimal-reactor.png` });
 
   await page.setViewportSize({ width: 360, height: 460 });
@@ -67,16 +80,14 @@ try {
   }
 
   await page.setViewportSize({ width: 400, height: 720 });
-  await open("?demo=1&fixture=money&layout=cards");
+  await open("?demo=1&fixture=money&layout=compact");
   await page.getByText("$12.40").first().waitFor();
   await page.getByText("$42.00").first().waitFor();
-  await page.getByText("spent $7.60 of $20.00").waitFor();
   const credits = page.locator('[data-money="credits"]');
   if ((await credits.getAttribute("data-meter")) !== "no") throw new Error("credits should have no meter");
-  if ((await page.locator('[data-money="extra"] .plasma').count()) !== 1) throw new Error("extra usage needs a meter");
   await page.screenshot({ path: `${out}/money.png` });
 
-  await open("?demo=1&fixture=error&layout=cards");
+  await open("?demo=1&fixture=error&layout=compact");
   for (const text of ["timeout", "not logged in", "no subscription", "exit 1: usage failed"]) {
     await page.getByText(text).first().waitFor();
   }
@@ -87,7 +98,7 @@ try {
   await page.getByText("no data yet").first().waitFor();
   await page.screenshot({ path: `${out}/nodata.png` });
 
-  await open("?demo=1&motion=off&layout=cards");
+  await open("?demo=1&motion=off&layout=compact");
   const animation = await page.locator(".plasma span").first().evaluate((el) => getComputedStyle(el).animationName);
   if (animation !== "none") throw new Error(`motion off still animates: ${animation}`);
 
@@ -101,10 +112,18 @@ try {
   await open("?view=settings&demo=1");
   await page.getByRole("button", { name: "Amber" }).click();
   if ((await page.locator("html").getAttribute("data-theme")) !== "amber") throw new Error("theme click failed");
-  await page.getByRole("button", { name: "Cards" }).click();
-  if ((await page.locator(".panel").getAttribute("data-layout")) !== "cards") throw new Error("layout click failed");
+  if ((await page.getByRole("button", { name: "Cards" }).count()) !== 0) throw new Error("the Cards layout is still offered");
+  await page.getByRole("button", { name: "Minimal" }).click();
+  if ((await page.locator(".preview .panel").getAttribute("data-layout")) !== "minimal") throw new Error("layout click failed");
+  await page.getByRole("button", { name: "Compact" }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${out}/settings.png` });
+
+  // The dock gap only applies to a docked widget, and settings says so.
+  await page.getByLabel("Dock").selectOption("free");
+  if (!(await page.getByLabel("Gap from screen edge").isDisabled())) throw new Error("gap should be off when free");
+  await page.getByText("Only used when the widget is docked to a corner.", { exact: false }).waitFor();
+  await page.getByLabel("Dock").selectOption("bottom-right");
 
   // The desktop settings window has no browser background: it must still be dark.
   await page.evaluate(() => { document.documentElement.dataset.browser = "0"; });
@@ -118,6 +137,18 @@ try {
   await page.getByRole("button", { name: "Open config folder" }).click();
   await page.getByText("Available in the desktop app.").waitFor();
   await page.screenshot({ path: `${out}/settings-about.png`, fullPage: true });
+
+  // Clicking a provider's name in the widget opens settings at its setup steps.
+  await page.setViewportSize({ width: 360, height: 460 });
+  await open("?demo=1&layout=compact");
+  await page.getByRole("button", { name: "How to connect OpenAI" }).click();
+  await page.waitForURL(/view=settings/);
+  await page.locator("#provider-setup-codex").waitFor();
+  await page.getByText("codex login", { exact: false }).waitFor();
+  await page.getByText("not built yet", { exact: false }).waitFor();
+  await page.setViewportSize({ width: 560, height: 780 });
+  await page.locator("#provider-codex").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${out}/provider-setup.png` });
 
   await browser.close();
   if (errors.length) throw new Error(errors.join("\n"));

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-provider-link"
+description = "Enables the open_provider_link command without any pre-configured scope."
+commands.allow = ["open_provider_link"]
+
+[[permission]]
+identifier = "deny-open-provider-link"
+description = "Denies the open_provider_link command without any pre-configured scope."
+commands.deny = ["open_provider_link"]

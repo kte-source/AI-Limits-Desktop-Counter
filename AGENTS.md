@@ -113,10 +113,26 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 | 0 | Project rules, plan, visual spec, limit source notes, config format, personal data guard | done, on `main` |
 | 1 | App skeleton: Tauri 2 window (frameless, transparent, always on top, movable, resizable, remembers position and size, docks to a chosen corner), tray icon and menu built from `tray.json`, settings window, design tokens and the limit card ported from `docs/design.md`, demo data, config loading with schema validation, version label, tag workflow, Windows build in CI, AgenticOS bridge (sync from the local dashboard when it is open) | done on `cursor/stage-1-skeleton-4099`, not merged |
 | 2 | Real data: Rust readers for Claude Code, Codex, Antigravity and Grok through their official CLIs (hidden processes, timeouts, short error on the row, full log), the generic command provider from config, dollar amounts where reported, scheduler with enable toggle and interval (5/10/15/30/60/120 min or custom 1–1440, default 15), manual refresh, last values cached in app data | not started |
-| 3 | Polish and ship: themes, motion levels, low-limit warning, start with Windows, compact and full layouts, installer (NSIS), README for users and modders, Windows verification checklist run by the owner | not started |
+| 3 | Polish and ship: themes, motion levels, low-limit warning, start with Windows, compact and minimal layouts, installer (NSIS), README for users and modders, Windows verification checklist run by the owner | not started |
 
 ## Status (keep updated)
 
+- `build-261209.0` (merged into `main` at the owner's request), `claude/project-thread-fe7f2y`: fixes from the owner's
+  first Windows test with demo data. Right-click on the widget opens the tray menu; compact
+  and minimal name each window next to its percent ("5h", "Week"); the `cards` layout is
+  removed (old settings load as compact, old tray menus drop the option); thin
+  accent-colored scrollbars; resize handles drawn in the transparent border (12 px edges,
+  18 px corners, resize cursors); clicking a provider's name opens settings at its setup
+  steps (source now, AgenticOS, direct CLI marked "not built yet", install and login text
+  from the new optional `setup` in provider files, usage link); "Margin" is now "Gap from
+  screen edge", equals the visible gap (the 8 px border is subtracted) and is disabled
+  while Dock is Free. Checked here: typecheck, build, `cargo test --workspace` (31),
+  Playwright checks and screenshots, and the real app under Xvfb on Linux (right-click
+  menu shows the tray items, a corner drag resized the window, a name click opened
+  settings at that provider, top-left dock with gap 12 put the panel 12 px from the edge,
+  an old `cards` setting loaded as compact). **Untested on Windows:** the context menu on
+  the transparent window, resize handles and cursors in WebView2, the dock gap at other
+  DPI scales.
 - `build-261208.4` (merged into `main` at the owner's request), `claude/project-thread-nxd620`: update from a script, the same as AgenticOS and
   RPG-Narrator. `Update-Stable.cmd` (main), `Update-Dev.cmd` (dev) and
   `Update-Test-Branch.cmd` (pick a branch; merged ones hidden) run `scripts/update.mjs`:

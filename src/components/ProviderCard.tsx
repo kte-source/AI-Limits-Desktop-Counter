@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
 import type { Strings } from "../locale/en";
-import { formatClock, formatMoney, isLow, issueText, leftPercent, moneyLeft, resetsIn } from "../format";
-import type { MoneyReading, ProviderSnapshot, WindowReading } from "../types";
+import { formatClock, formatMoney, isLow, issueText, leftPercent, moneyLeft, resetsIn, shortWindowLabel } from "../format";
+import type { ProviderSnapshot } from "../types";
 
-type Layout = "compact" | "cards" | "minimal";
+type Layout = "compact" | "minimal";
 
 interface Props {
   provider: ProviderSnapshot;
@@ -11,225 +11,137 @@ interface Props {
   threshold: number;
   asOf: string;
   strings: Strings;
-  onRefresh?: (id: string) => void;
+  /** Clicking the tile or the name opens the provider's setup steps. */
+  onOpen?: (id: string) => void;
 }
 
-export function ProviderCard({ provider, layout, threshold, asOf, strings, onRefresh }: Props) {
+export function ProviderCard({ provider, layout, threshold, asOf, strings, onOpen }: Props) {
   const style = { "--flow-rgb": provider.color } as CSSProperties;
   const issue = provider.issue ? issueText(provider.issue, strings) : null;
   return (
     <article className={`provider layout-${layout}`} data-provider={provider.id} style={style} aria-label={provider.name}>
-      {layout === "cards" ? (
-        <Cards provider={provider} threshold={threshold} asOf={asOf} strings={strings} issue={issue} onRefresh={onRefresh} />
-      ) : null}
       {layout === "compact" ? (
-        <Compact provider={provider} threshold={threshold} asOf={asOf} strings={strings} issue={issue} />
-      ) : null}
-      {layout === "minimal" ? (
-        <Minimal provider={provider} threshold={threshold} strings={strings} issue={issue} />
-      ) : null}
+        <Compact provider={provider} threshold={threshold} asOf={asOf} strings={strings} issue={issue} onOpen={onOpen} />
+      ) : (
+        <Minimal provider={provider} threshold={threshold} asOf={asOf} strings={strings} issue={issue} onOpen={onOpen} />
+      )}
     </article>
   );
 }
 
-function Cards({
-  provider,
-  threshold,
-  asOf,
-  strings,
-  issue,
-  onRefresh,
-}: {
+interface RowProps {
   provider: ProviderSnapshot;
   threshold: number;
   asOf: string;
   strings: Strings;
   issue: string | null;
-  onRefresh?: (id: string) => void;
-}) {
-  return (
-    <>
-      <header className="provider-head">
+  onOpen?: (id: string) => void;
+}
+
+/** Tile and name as one button that opens the provider's setup steps. */
+function Identity({ provider, strings, onOpen, children }: { provider: ProviderSnapshot; strings: Strings; onOpen?: (id: string) => void; children?: React.ReactNode }) {
+  if (!onOpen) {
+    return (
+      <span className="identity">
         <span className="tile">{provider.tile}</span>
-        <div>
-          <div className="name">{provider.name}</div>
-          {provider.plan ? <div className="plan muted">{strings.plan(provider.plan)}</div> : null}
-        </div>
-        {onRefresh ? (
-          <button className="icon-button" type="button" aria-label={strings.refreshProvider(provider.name)} onClick={() => onRefresh(provider.id)}>
-            ↻
-          </button>
-        ) : null}
-      </header>
-      {issue ? <IssueLine issue={issue} provider={provider} strings={strings} /> : null}
-      {provider.windows.length === 0 && provider.money.length === 0 && !issue ? <p className="nodata muted">{strings.noData}</p> : null}
-      <div className="windows">
-        {provider.windows.map((window) => (
-          <WindowRow key={window.id} window={window} threshold={threshold} asOf={asOf} strings={strings} />
-        ))}
-        {provider.money.map((row) => (
-          <MoneyRow key={row.id} row={row} asOf={asOf} strings={strings} />
-        ))}
-      </div>
-    </>
-  );
-}
-
-function WindowRow({
-  window,
-  threshold,
-  asOf,
-  strings,
-}: {
-  window: WindowReading;
-  threshold: number;
-  asOf: string;
-  strings: Strings;
-  }) {
-  const left = leftPercent(window.used);
-  const low = isLow(window.used, threshold);
-  const reset = resetsIn(window.resetsAt, asOf, strings);
+        <span className="name">{provider.name}</span>
+        {children}
+      </span>
+    );
+  }
   return (
-    <div data-window={window.id}>
-      <div className="window-top">
-        <span className="window-label">{window.label}</span>
-        <span className="figure" aria-label={strings.percentLeft(left, window.label)}>
-          {left}% <small>{strings.left}</small>
-        </span>
-      </div>
-      <div className="plasma tip" data-tip={reset}>
-        <span style={{ width: `${left}%` }} />
-      </div>
-      <div className="foot-row foot">
-        <span>{strings.used(Math.round(window.used * 100))}</span>
-        <span>
-          {low ? <span className="running">⚠ {strings.runningOut} </span> : null}
-          {reset}
-        </span>
-      </div>
-    </div>
+    <button
+      type="button"
+      className="identity link"
+      title={strings.openSetup(provider.name)}
+      aria-label={strings.openSetup(provider.name)}
+      onClick={() => onOpen(provider.id)}
+    >
+      <span className="tile">{provider.tile}</span>
+      <span className="name">{provider.name}</span>
+      {children}
+    </button>
   );
 }
 
-function MoneyRow({ row, asOf, strings }: { row: MoneyReading; asOf: string; strings: Strings }) {
-  const left = moneyLeft(row);
-  const hasLimit = row.limit != null && row.limit > 0 && row.spent != null;
-  const width = hasLimit && left != null ? Math.max(0, Math.min(100, (left / (row.limit as number)) * 100)) : 0;
-  const reset = resetsIn(row.resetsAt, asOf, strings);
-  return (
-    <div data-money={row.id} data-meter={hasLimit ? "yes" : "no"}>
-      <div className="window-top">
-        <span className="window-label">{row.label}</span>
-        {left != null ? (
-          <span className="figure">
-            {formatMoney(left, row.currency)} <small>{strings.left}</small>
-          </span>
-        ) : null}
-      </div>
-      {hasLimit ? (
-        <div className="plasma">
-          <span style={{ width: `${width}%` }} />
-        </div>
-      ) : null}
-      <div className="foot-row foot">
-        <span>
-          {row.spent != null && row.limit != null
-            ? strings.spentOf(formatMoney(row.spent, row.currency), formatMoney(row.limit, row.currency))
-            : ""}
-        </span>
-        <span>{reset}</span>
-      </div>
-    </div>
-  );
-}
-
-function Compact({
-  provider,
-  threshold,
-  asOf,
-  strings,
-  issue,
-}: {
-  provider: ProviderSnapshot;
-  threshold: number;
-  asOf: string;
-  strings: Strings;
-  issue: string | null;
-}) {
+function Compact({ provider, threshold, asOf, strings, issue, onOpen }: RowProps) {
   return (
     <div className="compact">
-      <span className="tile" title={provider.name}>{provider.tile}</span>
-      <div className="compact-main">
-        <div className="compact-top">
-          <span className="name">{provider.name}</span>
-          {provider.plan ? <span className="muted foot">{strings.plan(provider.plan)}</span> : null}
-        </div>
-        {issue ? <IssueLine issue={issue} provider={provider} strings={strings} /> : null}
-        {provider.windows.length === 0 && provider.money.length === 0 && !issue ? <p className="nodata muted">{strings.noData}</p> : null}
-        {provider.windows.some((window) => isLow(window.used, threshold)) ? (
-          <span className="running foot">⚠ {strings.runningOut}</span>
-        ) : null}
-        <div className="compact-meters">
-          {provider.windows.map((window) => {
-            const left = leftPercent(window.used);
-            const low = isLow(window.used, threshold);
-            const reset = resetsIn(window.resetsAt, asOf, strings);
-            return (
-              <div className="compact-window" key={window.id} data-window={window.id}>
-                <div className="plasma tip" data-tip={reset}>
-                  <span style={{ width: `${left}%` }} />
-                </div>
-                <span className={low ? "figure running" : "figure"}>{left}%</span>
+      <div className="compact-top">
+        <Identity provider={provider} strings={strings} onOpen={onOpen} />
+        {provider.plan ? <span className="muted foot plan">{strings.plan(provider.plan)}</span> : null}
+      </div>
+      {issue ? <IssueLine issue={issue} provider={provider} strings={strings} /> : null}
+      {provider.windows.length === 0 && provider.money.length === 0 && !issue ? <p className="nodata muted foot">{strings.noData}</p> : null}
+      {provider.windows.some((window) => isLow(window.used, threshold)) ? (
+        <span className="running foot">⚠ {strings.runningOut}</span>
+      ) : null}
+      <div className="compact-meters">
+        {provider.windows.map((window) => {
+          const left = leftPercent(window.used);
+          const low = isLow(window.used, threshold);
+          const reset = resetsIn(window.resetsAt, asOf, strings);
+          return (
+            <div className="compact-window" key={window.id} data-window={window.id}>
+              <span className="window-label" title={window.label}>
+                {shortWindowLabel(window.label, strings)}
+              </span>
+              <div className="plasma tip" data-tip={reset}>
+                <span style={{ width: `${left}%` }} />
               </div>
-            );
-          })}
-          {provider.money.map((row) => {
-            const left = moneyLeft(row);
-            return left == null ? null : (
-              <div className="compact-window" key={row.id} data-money={row.id} data-meter={row.limit != null ? "yes" : "no"}>
-                <span className="foot">{row.label}</span>
-                <span className="figure">{formatMoney(left, row.currency)}</span>
-              </div>
-            );
-          })}
-        </div>
+              <span className={low ? "figure running" : "figure"} aria-label={strings.percentLeft(left, window.label)}>
+                {left}%
+              </span>
+            </div>
+          );
+        })}
+        {provider.money.map((row) => {
+          const left = moneyLeft(row);
+          return left == null ? null : (
+            <div className="compact-window" key={row.id} data-money={row.id} data-meter={row.limit != null ? "yes" : "no"}>
+              <span className="window-label" title={row.label}>
+                {row.label}
+              </span>
+              <span />
+              <span className="figure">{formatMoney(left, row.currency)}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function Minimal({
-  provider,
-  threshold,
-  strings,
-  issue,
-}: {
-  provider: ProviderSnapshot;
-  threshold: number;
-  strings: Strings;
-  issue: string | null;
-}) {
+function Minimal({ provider, threshold, asOf, strings, issue, onOpen }: RowProps) {
   return (
     <div className="minimal">
-      <span className="tile" title={provider.name}>{provider.tile}</span>
-      <span className="name">{provider.name}</span>
+      <Identity provider={provider} strings={strings} onOpen={onOpen} />
       {issue ? <span className="issue">⚠ {issue}</span> : null}
       {provider.windows.length === 0 && provider.money.length === 0 && !issue ? <span className="muted foot">{strings.noData}</span> : null}
       <span className="minimal-numbers">
         {provider.windows.map((window) => {
           const left = leftPercent(window.used);
           const low = isLow(window.used, threshold);
+          const reset = resetsIn(window.resetsAt, asOf, strings);
           return (
-            <span key={window.id} className={low ? "figure running" : "figure"} data-window={window.id}>
-              {left}%
+            <span
+              key={window.id}
+              className="minimal-window"
+              data-window={window.id}
+              title={reset ? `${window.label} · ${reset}` : window.label}
+              aria-label={strings.percentLeft(left, window.label)}
+            >
+              <span className="window-label">{shortWindowLabel(window.label, strings)}</span>
+              <span className={low ? "figure running" : "figure"}>{left}%</span>
             </span>
           );
         })}
         {provider.money.map((row) => {
           const left = moneyLeft(row);
           return left == null ? null : (
-            <span key={row.id} className="figure" data-money={row.id}>
-              {formatMoney(left, row.currency)}
+            <span key={row.id} className="minimal-window" data-money={row.id} title={row.label}>
+              <span className="window-label">{row.label}</span>
+              <span className="figure">{formatMoney(left, row.currency)}</span>
             </span>
           );
         })}

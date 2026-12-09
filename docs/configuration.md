@@ -59,6 +59,13 @@ config/
   window snaps to that corner of the current monitor's work area (above the taskbar) and
   stays there when the resolution changes; dragging it switches to `free`, and the window
   position and size are remembered per monitor.
+- `margin` (shown in settings as "Gap from screen edge"): the visible gap in pixels between
+  a docked widget's panel and the work area's edges. The window has an invisible 8 px
+  border around the panel for the resize handles; the app moves the window past the edge
+  by that much, so the gap you see is the gap you set. Ignored while `dock` is `free`.
+- `layout`: `compact` (bars with the window name and percent left) or `minimal` (window
+  names and numbers only). The `cards` layout of earlier builds was removed; a file that
+  still says `cards` loads as `compact` and the log says so.
 - `intervalMinutes`: 1–1440. The settings window offers 5/10/15/30/60/120 or a custom value.
 - `providers`: order and visibility of the providers in the widget. A provider that is not
   installed is hidden with a one-line note in settings.
@@ -85,7 +92,7 @@ The tray menu is data. Items are shown in order.
     { "type": "toggle", "label": "Lock position", "setting": "window.lockPosition" },
     { "type": "choice", "label": "Dock", "setting": "window.dock",
       "options": ["top-left", "top-right", "bottom-left", "bottom-right", "free"] },
-    { "type": "choice", "label": "Layout", "setting": "layout", "options": ["compact", "cards", "minimal"] },
+    { "type": "choice", "label": "Layout", "setting": "layout", "options": ["compact", "minimal"] },
     { "type": "separator" },
     { "type": "action", "label": "Settings…", "action": "open-settings" },
     { "type": "action", "label": "Open config folder", "action": "open-config-folder" },
@@ -96,6 +103,8 @@ The tray menu is data. Items are shown in order.
   ]
 }
 ```
+
+The same menu opens when you right-click the widget.
 
 Item types:
 
@@ -127,7 +136,11 @@ provider with the generic `command` reader and a JSON mapping.
   "reader": "builtin:claude-code",
   "command": { "program": "claude", "paths": ["%USERPROFILE%\\.local\\bin\\claude.exe"], "env": {} },
   "timeoutSeconds": 45,
-  "links": { "usage": "https://claude.ai/settings/usage" }
+  "links": { "usage": "https://claude.ai/settings/usage" },
+  "setup": {
+    "install": "Claude Code (the claude command). The official guide is on docs.claude.com.",
+    "login": "Open a terminal, run claude and sign in with a Pro or Max subscription."
+  }
 }
 ```
 
@@ -159,6 +172,11 @@ fields with JSON Pointers):
 - `resetsAt`: ISO string or epoch (`resetsAtUnit`: `s` or `ms`).
 - `money`: `spent` + `limit`, or `balance`, plus `currency`.
 - `env` sets environment variables for the CLI (e.g. a non-default `CODEX_HOME`).
+- `setup` (optional): plain-text `install` and `login` steps. Clicking a provider's name in
+  the widget opens settings at that provider, which shows where its data comes from now,
+  the ways to connect it, these steps and the provider file to edit.
+- `links.usage` (optional, `https://` only): shown as "Open usage page" in the provider's
+  setup steps.
 - A provider file with the id of a built-in provider overrides its fields (e.g. color or
   timeout) without replacing the reader.
 

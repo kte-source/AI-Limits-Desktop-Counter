@@ -7,9 +7,17 @@
   "reader": "builtin:claude-code",
   "command": {
     "program": "claude",
-    "paths": ["%USERPROFILE%\\.local\\bin\\claude.exe"],
+    "paths": [
+      "%USERPROFILE%\\.local\\bin\\claude.exe"
+    ],
     "env": {}
   },
   "timeoutSeconds": 45,
-  "links": { "usage": "https://claude.ai/settings/usage" }
+  "links": {
+    "usage": "https://claude.ai/settings/usage"
+  },
+  "setup": {
+    "install": "Claude Code (the claude command). The official guide is on docs.claude.com.",
+    "login": "Open a terminal, run claude and sign in with a Pro or Max subscription (type /login if it does not ask). An API key login has no subscription limits to show."
+  }
 }

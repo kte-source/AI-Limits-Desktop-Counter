@@ -5,6 +5,14 @@
   "tile": "XA",
   "color": "245, 166, 35",
   "reader": "builtin:grok",
-  "command": { "program": "grok", "paths": [], "env": {} },
-  "timeoutSeconds": 30
+  "command": {
+    "program": "grok",
+    "paths": [],
+    "env": {}
+  },
+  "timeoutSeconds": 30,
+  "setup": {
+    "install": "Grok CLI (the grok command).",
+    "login": "Open a terminal, run grok once and sign in with your xAI account."
+  }
 }

@@ -128,14 +128,17 @@ and 10×10 corner markers (`::before` top-left, `::after` bottom-right, 1px
 ## Widget layouts
 
 The window is small and sits in a corner, so the card is condensed. Layouts are config
-(`layout` in `settings.json`), the app ships three:
+(`layout` in `settings.json`), the app ships two (a `cards` layout with the full card
+above was removed on 2026-12-09 at the owner's request):
 
-- **compact** (default, about 280×(40 + 44 per provider) px): one row per provider: tile
-  (24px), then per window a thin plasma bar (6px) with the percent left at its right, and
-  the dollar amount if any. Reset time on hover (tooltip).
-- **cards**: the full card above, providers stacked vertically or side by side depending
-  on the window's aspect ratio.
-- **minimal**: only tiles and numbers, no bars.
+- **compact** (default): per provider a line with the tile (22px), the name and the plan,
+  then one line per window: its short name in a fixed column ("5h", "Week", or the label
+  the source gives), a thin plasma bar (6px) and the percent left; then the dollar amount
+  if any. Reset time on hover (tooltip).
+- **minimal**: tile, name and per window its short name and the number, no bars.
+
+Every number carries the name of its window, so two percentages are never ambiguous.
+The tile and name are a button: it opens settings at that provider's setup steps.
 
 Resizing the window scales the content (`--scale`, 0.75–2.0); below a minimum width the
 layout falls back to minimal. The background is the panel glass with adjustable opacity
@@ -144,7 +147,13 @@ layout falls back to minimal. The background is the panel glass with adjustable 
 A thin header row (drag handle) shows the last refresh time and a ↻ button; it can be
 hidden in config (`showHeader: false`), then the whole widget is the drag handle.
 
+The panel sits 8px inside the transparent window. That border holds the resize handles:
+edges 12px thick (8px outside the panel, 4px over its edge), corners 18×18px, each with
+the matching resize cursor and a faint accent highlight on hover. Scrollbars are thin, an
+accent-colored thumb on a transparent track (`--scroll-thumb` tokens). Right-click opens
+the tray menu.
+
 ## States to screenshot (stage 1 and later)
 
-compact, cards and minimal layouts; one provider running out (≤ 15%); a failed refresh;
+compact and minimal layouts; one provider running out (≤ 15%); a failed refresh;
 no data; a money row with and without a limit; each built-in theme; the settings window.

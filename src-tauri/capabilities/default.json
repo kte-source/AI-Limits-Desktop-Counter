@@ -7,12 +7,16 @@
     "core:default",
     "core:event:default",
     "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
     "allow-snapshot",
     "allow-save-settings",
     "allow-refresh",
     "allow-refresh-provider",
     "allow-reload-config",
     "allow-open-config-folder",
-    "allow-open-log"
+    "allow-open-log",
+    "allow-show-menu",
+    "allow-open-provider-setup",
+    "allow-open-provider-link"
   ]
 }

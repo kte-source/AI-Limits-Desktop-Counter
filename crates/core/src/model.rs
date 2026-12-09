@@ -19,7 +19,11 @@ pub const TRAY_ACTIONS: &[&str] = &[
     "quit",
 ];
 
-pub const LAYOUTS: &[&str] = &["compact", "cards", "minimal"];
+pub const LAYOUTS: &[&str] = &["compact", "minimal"];
+
+/// Layouts that existed in earlier builds and the layout that replaces each of them.
+/// A user file that still names one loads with the replacement instead of being rejected.
+pub const RETIRED_LAYOUTS: &[(&str, &str)] = &[("cards", "compact")];
 pub const MOTIONS: &[&str] = &["full", "calm", "off"];
 pub const DOCKS: &[&str] = &["top-left", "top-right", "bottom-left", "bottom-right", "free"];
 pub const BRIDGE_PREFER: &[&str] = &["stable", "testing", "any"];
@@ -205,6 +209,18 @@ pub struct ProviderConfig {
     pub links: serde_json::Map<String, serde_json::Value>,
     #[serde(default)]
     pub map: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<ProviderSetup>,
+}
+
+/// Plain-text steps a provider file gives the user: how to install its CLI and log in.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderSetup {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
 }
 
 fn default_timeout() -> u64 {
@@ -345,6 +361,15 @@ pub struct CatalogEntry {
     pub name: String,
     pub tile: String,
     pub installed: bool,
+    /// `builtin:<id>` or `command`.
+    pub reader: String,
+    /// The program the reader runs, as written in the provider file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<ProviderSetup>,
+    #[serde(default)]
+    pub links: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

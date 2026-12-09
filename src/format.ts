@@ -31,6 +31,17 @@ export function resetsIn(resetsAt: string | undefined, asOf: string, strings: St
   return strings.resetsIn(formatDuration(Math.max(0, ms)));
 }
 
+/**
+ * The short name of a window for the compact and minimal rows ("5h", "Week"). A label the
+ * app does not know (e.g. an extra window named after a model group) is kept as it is.
+ */
+export function shortWindowLabel(label: string, strings: Strings): string {
+  const text = label.trim();
+  if (/^5\s*h(\s*window)?$/i.test(text)) return strings.window5h;
+  if (/^(week|weekly|7\s*d(ays)?)$/i.test(text)) return strings.windowWeek;
+  return text.replace(/\b5\s*h window\b/i, strings.window5h);
+}
+
 export function formatMoney(amount: number, currency: string): string {
   try {
     return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount);

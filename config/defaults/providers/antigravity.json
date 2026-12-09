@@ -5,6 +5,14 @@
   "tile": "GO",
   "color": "57, 135, 229",
   "reader": "builtin:antigravity",
-  "command": { "program": "agy", "paths": [], "env": {} },
-  "timeoutSeconds": 45
+  "command": {
+    "program": "agy",
+    "paths": [],
+    "env": {}
+  },
+  "timeoutSeconds": 45,
+  "setup": {
+    "install": "Google Antigravity together with its command line tool, agy.",
+    "login": "Open a terminal, run agy once and sign in with your Google account."
+  }
 }

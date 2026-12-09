@@ -8,7 +8,7 @@
     { "type": "toggle", "label": "Always on top", "setting": "window.alwaysOnTop" },
     { "type": "toggle", "label": "Lock position", "setting": "window.lockPosition" },
     { "type": "choice", "label": "Dock", "setting": "window.dock", "options": ["top-left", "top-right", "bottom-left", "bottom-right", "free"] },
-    { "type": "choice", "label": "Layout", "setting": "layout", "options": ["compact", "cards", "minimal"] },
+    { "type": "choice", "label": "Layout", "setting": "layout", "options": ["compact", "minimal"] },
     { "type": "separator" },
     { "type": "action", "label": "Settings…", "action": "open-settings" },
     { "type": "action", "label": "Open config folder", "action": "open-config-folder" },

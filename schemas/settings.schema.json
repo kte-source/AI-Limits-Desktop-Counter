@@ -39,7 +39,7 @@
       },
       "required": ["enabled", "intervalMinutes", "onStart", "startRetriesMinutes"]
     },
-    "layout": { "type": "string", "enum": ["compact", "cards", "minimal"] },
+    "layout": { "type": "string", "enum": ["compact", "minimal"] },
     "theme": { "type": "string", "minLength": 1, "maxLength": 40 },
     "motion": { "type": "string", "enum": ["full", "calm", "off"] },
     "lowThreshold": { "type": "number", "minimum": 0, "maximum": 1 },
