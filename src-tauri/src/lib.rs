@@ -8,23 +8,25 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-use ai_limits_core::{
-    assemble, choose_instance, copy_missing, dir_stamp, dock_position, embedded_demo, embedded_version_label,
-    export_embedded, load_config, probe, read_limits, read_version_label, redact, save_settings as write_settings,
-    user_config_dir, AppConfig, BridgeInfo, Dock, Instance, Rect, Settings, Snapshot, TrayItem,
-    prepare_command, refresh_provider as bridge_refresh,
-};
 #[cfg(windows)]
 use ai_limits_core::CREATE_NO_WINDOW;
+use ai_limits_core::{
+    after_failure, after_success, assemble, choose_instance, copy_missing, dir_stamp,
+    dock_position, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
+    load_config, merge_reading, prepare_command, probe, read_limits, read_provider,
+    read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
+    save_settings as write_settings, slot_at_start, startup_command, user_config_dir, AppConfig,
+    BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
+    Snapshot, TrayItem,
+};
 use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{
-    Emitter,
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 struct Model {
@@ -56,9 +58,14 @@ struct Host {
     expected_pos: Mutex<Option<(i32, i32)>>,
     window_ready: std::sync::atomic::AtomicBool,
     probed: std::sync::atomic::AtomicBool,
+    cli: Mutex<Vec<CacheRow>>,
+    /// Serializes CLI reads without blocking a snapshot paint.
+    cli_gate: Mutex<()>,
 }
 
 enum Refresh {
+    /// First paint: probe the bridge, do not start a CLI.
+    Paint,
     None,
     All,
     One(String),
@@ -68,12 +75,99 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|err| err.into_inner())
 }
 
+fn parse_stamp(value: &Option<String>) -> Option<chrono::DateTime<Utc>> {
+    value
+        .as_deref()
+        .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
+        .map(|time| time.with_timezone(&Utc))
+}
+
+fn stamp(time: chrono::DateTime<Utc>) -> String {
+    time.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+fn slot_from(row: &CacheRow, fallback: chrono::DateTime<Utc>) -> Slot {
+    Slot {
+        attempts: row.attempts,
+        hold: row.hold,
+        next_at: parse_stamp(&row.next_at),
+        started_at: parse_stamp(&row.started_at).unwrap_or(fallback),
+    }
+}
+
+fn store_slot(row: &mut CacheRow, slot: &Slot) {
+    row.attempts = slot.attempts;
+    row.hold = slot.hold;
+    row.started_at = Some(stamp(slot.started_at));
+    row.next_at = slot.next_at.map(stamp);
+}
+
+fn blank_snapshot(provider: &ProviderConfig) -> ProviderSnapshot {
+    ProviderSnapshot {
+        id: provider.id.clone(),
+        name: provider.name.clone(),
+        tile: provider.tile.clone(),
+        color: provider.color.clone(),
+        plan: None,
+        updated_at: None,
+        windows: Vec::new(),
+        money: Vec::new(),
+        issue: None,
+        stale: false,
+        installed: true,
+    }
+}
+
+fn apply_startup(user: &Path, enabled: bool) {
+    let exe = std::env::current_exe()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
+    let command = startup_command(&exe);
+    #[cfg(windows)]
+    {
+        if let Err(err) = write_run_key(enabled, &command) {
+            log_line(user, &format!("start with Windows: {err}"));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = command;
+        if enabled {
+            log_line(user, "Start with Windows applies only on Windows.");
+        }
+    }
+}
+
+#[cfg(windows)]
+fn write_run_key(enabled: bool, command: &str) -> Result<(), String> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let (key, _) = hkcu
+        .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
+        .map_err(|err| err.to_string())?;
+    let name = "AI Limits Desktop Counter";
+    if enabled {
+        key.set_value(name, &command)
+            .map_err(|err| err.to_string())?;
+    } else if let Err(err) = key.delete_value(name) {
+        if err.kind() != std::io::ErrorKind::NotFound {
+            return Err(err.to_string());
+        }
+    }
+    Ok(())
+}
+
 fn log_line(dir: &Path, message: &str) {
     let message = redact(message);
     let stamp = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
     let line = format!("{stamp} {message}\n");
     eprintln!("{stamp} {message}");
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(dir.join("log.txt")) {
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("log.txt"))
+    {
         let _ = file.write_all(line.as_bytes());
     }
 }
@@ -124,10 +218,17 @@ impl Host {
             label: chosen.as_ref().map(|item| item.label.clone()),
             port: chosen.as_ref().map(|item| item.port),
             others,
-            read_only: chosen.as_ref().map(|item| !item.has_token()).unwrap_or(true),
+            read_only: chosen
+                .as_ref()
+                .map(|item| !item.has_token())
+                .unwrap_or(true),
         };
         let limits = if connected { Some(&model.limits) } else { None };
         let status = if connected { Some(&model.status) } else { None };
+        let cli: Vec<ProviderSnapshot> = lock(&self.cli)
+            .iter()
+            .map(|row| row.snapshot.clone())
+            .collect();
         let mut snapshot = assemble(
             &model.config,
             Some(&embedded_demo()),
@@ -135,6 +236,7 @@ impl Host {
             status,
             info,
             model.bridge_notice.clone(),
+            &cli,
             &model.version,
             Utc::now(),
         );
@@ -144,6 +246,17 @@ impl Host {
 
     fn sync(self: &Host, refresh: Refresh) -> Snapshot {
         let _io = lock(&self.io);
+        self.sync_bridge(&refresh);
+        drop(_io);
+        if !matches!(refresh, Refresh::Paint) {
+            self.read_clis(&refresh);
+        }
+        self.probed
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.assemble()
+    }
+
+    fn sync_bridge(self: &Host, refresh: &Refresh) {
         let ports = {
             let model = lock(&self.model);
             let stamp = dir_stamp(&self.user);
@@ -158,12 +271,19 @@ impl Host {
                 Vec::new()
             }
         };
-        let found = if ports.is_empty() { Vec::new() } else { probe(&ports) };
+        let found = if ports.is_empty() {
+            Vec::new()
+        } else {
+            probe(&ports)
+        };
         let mut refresh_errors = Vec::new();
-        if !matches!(refresh, Refresh::None) {
+        if matches!(refresh, Refresh::All | Refresh::One(_)) {
             let (prefer, ids) = {
                 let model = lock(&self.model);
-                (model.config.settings.bridge.prefer.clone(), model.config.settings.providers.clone())
+                (
+                    model.config.settings.bridge.prefer.clone(),
+                    model.config.settings.providers.clone(),
+                )
             };
             if let Some(instance) = choose_instance(&found, &prefer) {
                 if instance.has_token() {
@@ -177,7 +297,10 @@ impl Host {
                         }
                     }
                 } else {
-                    refresh_errors.push("AgenticOS did not share a refresh token; showing its latest limits.".into());
+                    refresh_errors.push(
+                        "AgenticOS did not share a refresh token; showing its latest limits."
+                            .into(),
+                    );
                 }
             }
         }
@@ -222,8 +345,144 @@ impl Host {
             }
             model.bridge_notice = refresh_errors.into_iter().next();
         }
-        self.probed.store(true, std::sync::atomic::Ordering::Relaxed);
-        self.assemble()
+    }
+
+    fn read_clis(self: &Host, refresh: &Refresh) {
+        let _gate = lock(&self.cli_gate);
+        let now = Utc::now();
+        let (skip, refresh_settings, providers, selected) = {
+            let model = lock(&self.model);
+            let connected = model.was_connected && model.config.settings.bridge.enabled;
+            (
+                model.config.settings.demo || connected,
+                model.config.settings.refresh.clone(),
+                model.config.providers.clone(),
+                model.config.settings.providers.clone(),
+            )
+        };
+        if skip {
+            return;
+        }
+        let mut planned: Vec<(ProviderConfig, Slot)> = Vec::new();
+        {
+            let mut rows = lock(&self.cli);
+            let mut changed = false;
+            for id in &selected {
+                let Some(provider) = providers.iter().find(|item| &item.id == id).cloned() else {
+                    continue;
+                };
+                if !rows.iter().any(|row| &row.snapshot.id == id) {
+                    rows.push(CacheRow {
+                        snapshot: blank_snapshot(&provider),
+                        hold: false,
+                        attempts: 0,
+                        started_at: None,
+                        next_at: None,
+                    });
+                }
+                let index = rows
+                    .iter()
+                    .position(|row| &row.snapshot.id == id)
+                    .expect("row was just inserted");
+                if rows[index].started_at.is_none() {
+                    store_slot(
+                        &mut rows[index],
+                        &slot_at_start(
+                            now,
+                            refresh_settings.on_start,
+                            refresh_settings.enabled,
+                            refresh_settings.interval_minutes,
+                        ),
+                    );
+                    changed = true;
+                }
+                let manual = match refresh {
+                    Refresh::All => true,
+                    Refresh::One(target) => target == id,
+                    _ => false,
+                };
+                if manual {
+                    rows[index].hold = false;
+                }
+                let slot = slot_from(&rows[index], now);
+                if manual || due(now, &slot) {
+                    planned.push((provider, slot));
+                }
+            }
+            if changed {
+                if let Err(err) = save_cache(&self.user, &rows) {
+                    log_line(&self.user, &format!("cache.json: {err}"));
+                }
+            }
+        }
+        for (provider, slot) in planned {
+            let id = provider.id.clone();
+            let report = read_provider(&provider, now);
+            if let Some(issue) = &report.snapshot.issue {
+                let detail = issue.detail.clone().unwrap_or_default();
+                log_line(&self.user, &format!("{id}: {} {detail}", issue.code));
+            } else {
+                log_line(&self.user, &format!("{id}: ok"));
+            }
+            if !report.log.is_empty() {
+                log_line(&self.user, &format!("{id} output\n{}", report.log));
+            }
+            let mut rows = lock(&self.cli);
+            if let Some(row) = rows.iter_mut().find(|row| row.snapshot.id == id) {
+                let previous = row.snapshot.clone();
+                row.snapshot = merge_reading(Some(&previous), report.snapshot);
+                let next = if row.snapshot.issue.is_none() {
+                    after_success(
+                        now,
+                        &slot,
+                        refresh_settings.enabled,
+                        refresh_settings.interval_minutes,
+                    )
+                } else {
+                    after_failure(
+                        now,
+                        &slot,
+                        !report.hold,
+                        &refresh_settings.start_retries_minutes,
+                        refresh_settings.enabled,
+                        refresh_settings.interval_minutes,
+                    )
+                };
+                store_slot(row, &next);
+            }
+            if let Err(err) = save_cache(&self.user, &rows) {
+                log_line(&self.user, &format!("cache.json: {err}"));
+            }
+        }
+    }
+
+    fn cli_wait(self: &Host) -> Duration {
+        let now = Utc::now();
+        let cap = Duration::from_secs(15);
+        let skip = {
+            let model = lock(&self.model);
+            model.config.settings.demo
+                || (model.was_connected && model.config.settings.bridge.enabled)
+        };
+        if skip {
+            return cap;
+        }
+        let rows = lock(&self.cli);
+        let mut wait = cap;
+        for row in rows.iter() {
+            if row.hold {
+                continue;
+            }
+            let Some(at) = parse_stamp(&row.next_at) else {
+                continue;
+            };
+            if at <= now {
+                return Duration::from_millis(200);
+            }
+            let secs = (at - now).num_seconds().clamp(1, 15) as u64;
+            wait = wait.min(Duration::from_secs(secs));
+        }
+        wait
     }
 
     fn reload_from_disk(self: &Host) {
@@ -264,17 +523,34 @@ fn snapshot(host: State<std::sync::Arc<Host>>) -> Snapshot {
     if host.probed.load(std::sync::atomic::Ordering::Relaxed) {
         host.assemble()
     } else {
-        host.sync(Refresh::None)
+        host.sync(Refresh::Paint)
     }
 }
 
 #[tauri::command(async)]
-fn save_settings(app: AppHandle, host: State<std::sync::Arc<Host>>, settings: Settings) -> Result<Snapshot, String> {
+fn save_settings(
+    app: AppHandle,
+    host: State<std::sync::Arc<Host>>,
+    settings: Settings,
+) -> Result<Snapshot, String> {
+    let previous = lock(&host.model).config.settings.start_with_windows;
     write_settings(&host.user, &settings)?;
     {
         let mut model = lock(&host.model);
-        model.config.settings = settings;
+        model.config.settings = settings.clone();
         model.stamp = dir_stamp(&host.user);
+    }
+    if settings.refresh.enabled {
+        let now = Utc::now();
+        let mut rows = lock(&host.cli);
+        for row in rows.iter_mut() {
+            if !row.hold && row.next_at.is_none() {
+                row.next_at = Some(stamp(now));
+            }
+        }
+    }
+    if previous != settings.start_with_windows {
+        apply_startup(&host.user, settings.start_with_windows);
     }
     let snapshot = host.assemble();
     publish(&app, snapshot.clone(), true);
@@ -353,14 +629,21 @@ fn run_hidden(launch: &CommandLaunch) -> Result<(), String> {
     } else {
         let err = String::from_utf8_lossy(&output.stderr);
         let line = err.lines().next().unwrap_or("").trim();
-        Err(format!("exit {}: {line}", output.status.code().unwrap_or(1)))
+        Err(format!(
+            "exit {}: {line}",
+            output.status.code().unwrap_or(1)
+        ))
     }
 }
 
 fn toggle_widget(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("widget") else { return };
+    let Some(window) = app.get_webview_window("widget") else {
+        return;
+    };
     match window.is_visible() {
-        Ok(true) => { let _ = window.hide(); }
+        Ok(true) => {
+            let _ = window.hide();
+        }
         _ => {
             let _ = window.show();
             let _ = window.set_focus();
@@ -375,25 +658,36 @@ fn open_settings(app: &AppHandle) {
         let _ = window.set_focus();
         return;
     }
-    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html?view=settings".into()))
-        .title("AI Limits Settings")
-        .inner_size(560.0, 780.0)
-        .min_inner_size(420.0, 480.0)
-        .resizable(true)
-        .build();
+    let _ = WebviewWindowBuilder::new(
+        app,
+        "settings",
+        WebviewUrl::App("index.html?view=settings".into()),
+    )
+    .title("AI Limits Settings")
+    .inner_size(560.0, 780.0)
+    .min_inner_size(420.0, 480.0)
+    .resizable(true)
+    .build();
 }
 
 fn apply_window(app: &AppHandle, host: &Host) {
-    let Some(window) = app.get_webview_window("widget") else { return };
+    let Some(window) = app.get_webview_window("widget") else {
+        return;
+    };
     let settings = lock(&host.model).config.settings.clone();
     let _ = window.set_always_on_top(settings.window.always_on_top);
     let _ = window.set_ignore_cursor_events(settings.window.click_through);
     place_window(&window, host, &settings);
-    host.window_ready.store(true, std::sync::atomic::Ordering::Relaxed);
+    host.window_ready
+        .store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
-    let monitor = window.current_monitor().ok().flatten().or_else(|| window.primary_monitor().ok().flatten());
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else { return };
     let work = monitor.work_area();
     let scale = monitor.scale_factor();
@@ -410,10 +704,22 @@ fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
         if let Some(place) = saved {
             (place.x, place.y)
         } else {
-            dock_position(work_rect(&work), size.width as i32, size.height as i32, margin, Dock::BottomRight)
+            dock_position(
+                work_rect(&work),
+                size.width as i32,
+                size.height as i32,
+                margin,
+                Dock::BottomRight,
+            )
         }
     } else {
-        dock_position(work_rect(&work), size.width as i32, size.height as i32, margin, dock)
+        dock_position(
+            work_rect(&work),
+            size.width as i32,
+            size.height as i32,
+            margin,
+            dock,
+        )
     };
     *lock(&host.expected_pos) = Some(pos);
     let _ = window.set_position(PhysicalPosition::new(pos.0, pos.1));
@@ -481,7 +787,12 @@ fn on_window_moved(app: &AppHandle, host: &Host, x: i32, y: i32) {
         if let Ok(size) = window.outer_size() {
             write_placement(
                 &host.user,
-                &Placement { width: size.width, height: size.height, x, y },
+                &Placement {
+                    width: size.width,
+                    height: size.height,
+                    x,
+                    y,
+                },
             );
         }
     }
@@ -504,10 +815,19 @@ fn rebuild_tray(app: &AppHandle, host: &Host) -> Result<(), String> {
     let menu = Menu::new(app).map_err(|err| err.to_string())?;
     let mut opens = HashMap::new();
     let mut commands = HashMap::new();
-    append_items(app, &menu, &config.items, &settings, &mut opens, &mut commands, "root")?;
+    append_items(
+        app,
+        &menu,
+        &config.items,
+        &settings,
+        &mut opens,
+        &mut commands,
+        "root",
+    )?;
     *lock(&host.tray_open) = opens;
     *lock(&host.tray_command) = commands;
-    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png")).map_err(|err| err.to_string())?;
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+        .map_err(|err| err.to_string())?;
     if let Some(tray) = app.tray_by_id("tray") {
         tray.set_menu(Some(menu)).map_err(|err| err.to_string())?;
         let _ = tray.set_icon(Some(icon));
@@ -519,7 +839,12 @@ fn rebuild_tray(app: &AppHandle, host: &Host) -> Result<(), String> {
             .tooltip("AI Limits")
             .show_menu_on_left_click(false)
             .on_tray_icon_event(move |tray, event| {
-                if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                if let TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } = event
+                {
                     let action = lock(&host_for_click.model).config.tray.left_click.clone();
                     dispatch(tray.app_handle(), &host_for_click, &action);
                 }
@@ -547,18 +872,32 @@ fn append_items(
             }
             TrayItem::Action { label, action } => {
                 let id = format!("action:{prefix}:{index}:{action}");
-                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>).map_err(|err| err.to_string())?;
+                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>)
+                    .map_err(|err| err.to_string())?;
                 menu.append(&entry).map_err(|err| err.to_string())?;
             }
             TrayItem::Toggle { label, setting } => {
                 let checked = settings.get_bool(setting).unwrap_or(false);
-                let entry = CheckMenuItem::with_id(app, format!("toggle:{setting}"), label, true, checked, None::<&str>)
-                    .map_err(|err| err.to_string())?;
+                let entry = CheckMenuItem::with_id(
+                    app,
+                    format!("toggle:{setting}"),
+                    label,
+                    true,
+                    checked,
+                    None::<&str>,
+                )
+                .map_err(|err| err.to_string())?;
                 menu.append(&entry).map_err(|err| err.to_string())?;
             }
-            TrayItem::Choice { label, setting, options } => {
+            TrayItem::Choice {
+                label,
+                setting,
+                options,
+            } => {
                 let current = settings.get_choice(setting).unwrap_or_default();
-                let submenu = Submenu::with_id(app, format!("submenu:{prefix}:{index}"), label, true).map_err(|err| err.to_string())?;
+                let submenu =
+                    Submenu::with_id(app, format!("submenu:{prefix}:{index}"), label, true)
+                        .map_err(|err| err.to_string())?;
                 for option in options {
                     let entry = CheckMenuItem::with_id(
                         app,
@@ -574,23 +913,44 @@ fn append_items(
                 menu.append(&submenu).map_err(|err| err.to_string())?;
             }
             TrayItem::Submenu { label, items } => {
-                let submenu = Submenu::with_id(app, format!("submenu:{prefix}:{index}"), label, true).map_err(|err| err.to_string())?;
-                append_submenu(app, &submenu, items, settings, opens, commands, &format!("{prefix}-{index}"))?;
+                let submenu =
+                    Submenu::with_id(app, format!("submenu:{prefix}:{index}"), label, true)
+                        .map_err(|err| err.to_string())?;
+                append_submenu(
+                    app,
+                    &submenu,
+                    items,
+                    settings,
+                    opens,
+                    commands,
+                    &format!("{prefix}-{index}"),
+                )?;
                 menu.append(&submenu).map_err(|err| err.to_string())?;
             }
             TrayItem::Open { label, target } => {
                 let id = format!("open:{prefix}:{index}");
                 opens.insert(id.clone(), target.clone());
-                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>).map_err(|err| err.to_string())?;
+                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>)
+                    .map_err(|err| err.to_string())?;
                 menu.append(&entry).map_err(|err| err.to_string())?;
             }
-            TrayItem::Command { label, command, args, cwd } => {
+            TrayItem::Command {
+                label,
+                command,
+                args,
+                cwd,
+            } => {
                 let id = format!("command:{prefix}:{index}");
                 commands.insert(
                     id.clone(),
-                    CommandLaunch { program: command.clone(), args: args.clone(), cwd: cwd.clone() },
+                    CommandLaunch {
+                        program: command.clone(),
+                        args: args.clone(),
+                        cwd: cwd.clone(),
+                    },
                 );
-                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>).map_err(|err| err.to_string())?;
+                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>)
+                    .map_err(|err| err.to_string())?;
                 menu.append(&entry).map_err(|err| err.to_string())?;
             }
         }
@@ -614,19 +974,38 @@ fn append_submenu(
                     .map_err(|err| err.to_string())?;
             }
             TrayItem::Action { label, action } => {
-                let entry = MenuItem::with_id(app, format!("action:{prefix}:{index}:{action}"), label, true, None::<&str>)
-                    .map_err(|err| err.to_string())?;
+                let entry = MenuItem::with_id(
+                    app,
+                    format!("action:{prefix}:{index}:{action}"),
+                    label,
+                    true,
+                    None::<&str>,
+                )
+                .map_err(|err| err.to_string())?;
                 menu.append(&entry).map_err(|err| err.to_string())?;
             }
             TrayItem::Toggle { label, setting } => {
                 let checked = settings.get_bool(setting).unwrap_or(false);
-                let entry = CheckMenuItem::with_id(app, format!("toggle:{setting}"), label, true, checked, None::<&str>)
-                    .map_err(|err| err.to_string())?;
+                let entry = CheckMenuItem::with_id(
+                    app,
+                    format!("toggle:{setting}"),
+                    label,
+                    true,
+                    checked,
+                    None::<&str>,
+                )
+                .map_err(|err| err.to_string())?;
                 menu.append(&entry).map_err(|err| err.to_string())?;
             }
-            TrayItem::Choice { label, setting, options } => {
+            TrayItem::Choice {
+                label,
+                setting,
+                options,
+            } => {
                 let current = settings.get_choice(setting).unwrap_or_default();
-                let submenu = Submenu::with_id(app, format!("submenu:{prefix}:{index}"), label, true).map_err(|err| err.to_string())?;
+                let submenu =
+                    Submenu::with_id(app, format!("submenu:{prefix}:{index}"), label, true)
+                        .map_err(|err| err.to_string())?;
                 for option in options {
                     let entry = CheckMenuItem::with_id(
                         app,
@@ -642,23 +1021,44 @@ fn append_submenu(
                 menu.append(&submenu).map_err(|err| err.to_string())?;
             }
             TrayItem::Submenu { label, items } => {
-                let submenu = Submenu::with_id(app, format!("submenu:{prefix}:{index}"), label, true).map_err(|err| err.to_string())?;
-                append_submenu(app, &submenu, items, settings, opens, commands, &format!("{prefix}-{index}"))?;
+                let submenu =
+                    Submenu::with_id(app, format!("submenu:{prefix}:{index}"), label, true)
+                        .map_err(|err| err.to_string())?;
+                append_submenu(
+                    app,
+                    &submenu,
+                    items,
+                    settings,
+                    opens,
+                    commands,
+                    &format!("{prefix}-{index}"),
+                )?;
                 menu.append(&submenu).map_err(|err| err.to_string())?;
             }
             TrayItem::Open { label, target } => {
                 let id = format!("open:{prefix}:{index}");
                 opens.insert(id.clone(), target.clone());
-                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>).map_err(|err| err.to_string())?;
+                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>)
+                    .map_err(|err| err.to_string())?;
                 menu.append(&entry).map_err(|err| err.to_string())?;
             }
-            TrayItem::Command { label, command, args, cwd } => {
+            TrayItem::Command {
+                label,
+                command,
+                args,
+                cwd,
+            } => {
                 let id = format!("command:{prefix}:{index}");
                 commands.insert(
                     id.clone(),
-                    CommandLaunch { program: command.clone(), args: args.clone(), cwd: cwd.clone() },
+                    CommandLaunch {
+                        program: command.clone(),
+                        args: args.clone(),
+                        cwd: cwd.clone(),
+                    },
                 );
-                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>).map_err(|err| err.to_string())?;
+                let entry = MenuItem::with_id(app, &id, label, true, None::<&str>)
+                    .map_err(|err| err.to_string())?;
                 menu.append(&entry).map_err(|err| err.to_string())?;
             }
         }
@@ -807,6 +1207,13 @@ pub fn run() {
             for notice in &config.notices {
                 log_line(&user, notice);
             }
+            let cli = match load_cache(&user) {
+                Ok(rows) => rows,
+                Err(err) => {
+                    log_line(&user, &format!("cache.json: {err}"));
+                    Vec::new()
+                }
+            };
             let host = std::sync::Arc::new(Host {
                 user: user.clone(),
                 defaults,
@@ -827,7 +1234,10 @@ pub fn run() {
                 expected_pos: Mutex::new(None),
                 window_ready: std::sync::atomic::AtomicBool::new(false),
                 probed: std::sync::atomic::AtomicBool::new(false),
+                cli: Mutex::new(cli),
+                cli_gate: Mutex::new(()),
             });
+            apply_startup(&user, lock(&host.model).config.settings.start_with_windows);
             app.manage(host.clone());
             if let Err(err) = rebuild_tray(app.handle(), &host) {
                 log_line(&user, &format!("tray icon is not available: {err}"));
@@ -838,7 +1248,7 @@ pub fn run() {
             std::thread::spawn(move || loop {
                 let snapshot = host.sync(Refresh::None);
                 emit(&app_handle, &snapshot);
-                std::thread::sleep(Duration::from_secs(15));
+                std::thread::sleep(host.cli_wait());
             });
             Ok(())
         })
@@ -863,19 +1273,30 @@ pub fn run() {
                 if label != "widget" {
                     return;
                 }
-                let Some(host) = app.try_state::<std::sync::Arc<Host>>() else { return };
+                let Some(host) = app.try_state::<std::sync::Arc<Host>>() else {
+                    return;
+                };
                 let host = host.inner().clone();
                 match event {
-                    WindowEvent::Moved(position) => on_window_moved(app, &host, position.x, position.y),
+                    WindowEvent::Moved(position) => {
+                        on_window_moved(app, &host, position.x, position.y)
+                    }
                     WindowEvent::Resized(size) => {
                         if !host.window_ready.load(std::sync::atomic::Ordering::Relaxed) {
                             return;
                         }
-                        let pos = app.get_webview_window("widget").and_then(|window| window.outer_position().ok());
+                        let pos = app
+                            .get_webview_window("widget")
+                            .and_then(|window| window.outer_position().ok());
                         if let Some(pos) = pos {
                             write_placement(
                                 &host.user,
-                                &Placement { width: size.width, height: size.height, x: pos.x, y: pos.y },
+                                &Placement {
+                                    width: size.width,
+                                    height: size.height,
+                                    x: pos.x,
+                                    y: pos.y,
+                                },
                             );
                         }
                     }

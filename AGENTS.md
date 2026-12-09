@@ -80,7 +80,8 @@ add features without rebuilding the app.
 
 - `npm run typecheck` — TypeScript
 - `npm run build` — production bundle
-- `cargo test --workspace` — config, bridge, dock math, command quoting
+- `cargo test --workspace` — config, bridge, dock math, command quoting, CLI parsers,
+  scheduler, cache, startup command quoting
 - `npm run shots` — Playwright checks and screenshots of the widget and settings in demo
   mode (needs the build, and Chromium via `npx playwright install chromium`)
 
@@ -110,19 +111,26 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 |---|---|---|
 | 0 | Project rules, plan, visual spec, limit source notes, config format, personal data guard | done, on `main` |
 | 1 | App skeleton: Tauri 2 window (frameless, transparent, always on top, movable, resizable, remembers position and size, docks to a chosen corner), tray icon and menu built from `tray.json`, settings window, design tokens and the limit card ported from `docs/design.md`, demo data, config loading with schema validation, version label, tag workflow, Windows build in CI, AgenticOS bridge (sync from the local dashboard when it is open) | done on `cursor/stage-1-skeleton-4099`, not merged |
-| 2 | Real data: Rust readers for Claude Code, Codex, Antigravity and Grok through their official CLIs (hidden processes, timeouts, short error on the row, full log), the generic command provider from config, dollar amounts where reported, scheduler with enable toggle and interval (5/10/15/30/60/120 min or custom 1–1440, default 15), manual refresh, last values cached in app data | not started |
-| 3 | Polish and ship: themes, motion levels, low-limit warning, start with Windows, compact and full layouts, installer (NSIS), README for users and modders, Windows verification checklist run by the owner | not started |
+| 2 | Real data: Rust readers for Claude Code, Codex, Antigravity and Grok through their official CLIs (hidden processes, timeouts, short error on the row, full log), the generic command provider from config, dollar amounts where reported, scheduler with enable toggle and interval (5/10/15/30/60/120 min or custom 1–1440, default 15), manual refresh, last values cached in app data | done on `cursor/stage-2-and-3-4099`, not merged |
+| 3 | Polish and ship: themes, motion levels, low-limit warning, start with Windows, compact and full layouts, installer (NSIS), README for users and modders, Windows verification checklist run by the owner | done on `cursor/stage-2-and-3-4099`, not merged. Themes, motion, low-limit warning, and the three layouts already shipped in stage 1. The Windows checklist is written for the owner to run; it has not been run here |
 
 ## Status (keep updated)
 
+- 2026-12-09, `cursor/stage-2-and-3-4099`: stages 2 and 3, branched from stage 1, not merged.
+  CLI readers (Claude Code, Codex, Antigravity, Grok, generic command), scheduler, user
+  `cache.json`, start-with-Windows Run key (Windows-only code path), NSIS publisher
+  fields, user and modder README, Windows checklist. Checked here: `cargo test --workspace`
+  (53 tests in `ai-limits-core`),
+  `npm run typecheck`, `npm run build`, Playwright screenshots of the demo widget and
+  settings. Not checked: the Windows window, tray, docking, registry, hidden child
+  processes on Windows, the NSIS installer, a live CLI, and a running AgenticOS.
 - 2026-12-08, `cursor/stage-1-skeleton-4099`: stage 1 app skeleton and the AgenticOS bridge.
   Tauri 2 shell, widget (compact, cards, minimal), settings, demo fixtures, JSON Schema
   config loading, tray menu, version label `261208.0`, tag workflow, Linux and Windows CI.
-  Checked here: `cargo test` (28), `npm run typecheck`, `npm run build`, Playwright
-  screenshots of the demo widget and settings. Not checked: the real Windows window,
-  tray, docking, hidden child processes, and a running AgenticOS. `startWithWindows` is
-  saved and does nothing until stage 3. CLI readers are still stage 2; while the bridge
-  is connected they must not run a second read.
+  Checked here: `cargo test` (28 at the time), `npm run typecheck`, `npm run build`,
+  Playwright screenshots of the demo widget and settings. Not checked: the real Windows
+  window, tray, docking, hidden child processes, and a running AgenticOS. CLI readers
+  landed in stage 2; while the bridge is connected they do not run a second read.
 - 2026-12-08, `claude/project-thread-4axfvt`, fast-forwarded into `main` at the owner's request
   (no version bump or tag: `config/version.json` and the tag workflow come in stage 1): stage 0. Repository rules (adapted from
   AgenticOS), the plan above, `docs/design.md`, `docs/limit-sources.md`,
@@ -132,15 +140,15 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Open issues
 
-- **Dollar amounts:** which sources report money is not verified. Claude Code's status line
-  documents an optional `spend_limit`; Codex and Grok answers may carry credits. Stage 2
-  must confirm the field names on real (anonymized) output, see `docs/limit-sources.md`.
-- **Claude Code without Pro/Max:** `claude -p /usage` then answers with a cost summary, not
-  limits. Show "no subscription" and do not retry endlessly.
+- **Dollar amounts on a live CLI:** parsers show Codex credits only when a currency is
+  present, and they do not show Grok on-demand totals or invent a Claude spend line. The
+  field names are still not confirmed on real (anonymized) output. See
+  `docs/limit-sources.md`.
+- **Claude Code without Pro/Max:** the parser treats "Estimated cost" without "% used" as
+  "no subscription" and does not retry. A live CLI has not been run here.
 - **AgenticOS bridge, live check:** the client is implemented and tested against a fake
   local server. It has not been pointed at a running AgenticOS. Confirm ports `7700` and
   `7701` and that a manual refresh updates both the dashboard and the widget.
-- **Start with Windows** is saved from settings and not applied until stage 3.
 - **Code signing:** an unsigned installer triggers SmartScreen. Decide later.
 - **Logins per folder:** AgenticOS keeps a separate CLI login per instance
   (`CODEX_HOME`, Claude config folder). The widget uses the CLIs' default folders unless a

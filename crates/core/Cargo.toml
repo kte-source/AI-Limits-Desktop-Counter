@@ -8,6 +8,7 @@ description = "Config, limit snapshots and the AgenticOS bridge"
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10"
 dirs = "6"
 jsonschema = "0.30"
 serde = { version = "1", features = ["derive"] }
