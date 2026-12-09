@@ -14,6 +14,8 @@ fn main() {
                 "open_provider_link",
                 "run_provider_setup",
                 "drag_bar",
+                "fit_height",
+                "hide_widget",
             ]),
         ),
     )

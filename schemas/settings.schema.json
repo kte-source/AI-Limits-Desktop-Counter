@@ -22,7 +22,8 @@
         "clickThrough": { "type": "boolean" },
         "showHeader": { "type": "boolean" },
         "taskbarDock": { "type": "boolean" },
-        "taskbarPlace": { "type": "string", "enum": ["on-taskbar", "above-taskbar"] }
+        "taskbarPlace": { "type": "string", "enum": ["on-taskbar", "above-taskbar"] },
+        "autoHeight": { "type": "boolean" }
       },
       "required": ["alwaysOnTop", "dock", "margin", "lockPosition", "scale", "opacity", "clickThrough", "showHeader"]
     },

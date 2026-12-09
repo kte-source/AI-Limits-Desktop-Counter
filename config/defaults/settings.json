@@ -10,7 +10,8 @@
     "clickThrough": false,
     "showHeader": true,
     "taskbarDock": false,
-    "taskbarPlace": "on-taskbar"
+    "taskbarPlace": "on-taskbar",
+    "autoHeight": true
   },
   "refresh": {
     "enabled": true,

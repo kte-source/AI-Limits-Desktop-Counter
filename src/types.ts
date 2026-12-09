@@ -46,6 +46,8 @@ export interface WindowSettings {
   /** The dock button: a one-line bar at the bottom of the screen. */
   taskbarDock: boolean;
   taskbarPlace: "on-taskbar" | "above-taskbar";
+  /** The window's height follows its content; only the width is the user's. */
+  autoHeight: boolean;
 }
 
 export interface RefreshSettings {
@@ -152,5 +154,9 @@ export interface Model {
   startResize: (direction: ResizeEdge) => void;
   /** Moves the docked bar sideways: `dx` is physical pixels since the drag started. */
   dragBar: (phase: "start" | "move" | "end", dx: number) => void;
+  /** Sets the window's height to fit the content (CSS px of the page), when Fit height is on. */
+  fitHeight: (height: number) => void;
+  /** The minimize button: hides the widget; the tray icon brings it back. */
+  hideWidget: () => void;
   desktopNote: string | null;
 }

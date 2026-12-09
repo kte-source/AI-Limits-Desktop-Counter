@@ -235,3 +235,21 @@ Without a bottom taskbar the bar falls back to that strip. The free window's pla
 `window.json` is not touched while docked, so undocking restores it; the bar's own spot is
 in `taskbar.json`. The bar is dragged sideways by the page (`drag_bar`), not by the
 system's window drag, so it cannot leave its row.
+
+## 2026-12-10: The window's height follows its content
+
+The owner asked for a window without empty space under the rows. The page measures its
+content (a `ResizeObserver` on the panel's inner box, in window pixels, so the widget's
+zoom is included) and calls `fit_height`; the backend sets the height, clamped between
+72 px and the work area, and keeps the edge the widget is docked to (a free window keeps
+the edge on its half of the screen). Only the width is the user's: with `autoHeight` on,
+the top and bottom resize handles are not drawn. `autoHeight` is a setting (default on,
+also a tray toggle) so a user who wants a fixed height can have it. The width does not
+follow the content: in minimal the content wraps to the width, so both following each
+other would never settle.
+
+Model groups (`<group> · <window>` labels from Antigravity and the AgenticOS bridge) are
+split by the page, not by the readers, so cached and bridged data look the same. The
+minimize button only hides the window, the same as the tray's Show / hide; there is no
+taskbar button to minimize to (`skipTaskbar`).
+

@@ -34,7 +34,7 @@ try {
     await page.locator(".panel").waitFor();
   }
 
-  await open("?demo=1&layout=compact&theme=reactor");
+  await open("?demo=1&layout=compact&theme=reactor&autoHeight=0");
   await page.getByText("38%", { exact: false }).first().waitFor();
   await page.getByText("Running out").first().waitFor();
   await page.getByText("Demo · 11:00").waitFor();
@@ -50,6 +50,32 @@ try {
   }
   const corner = await page.locator(".resize-handle.se").boundingBox();
   if (!corner || corner.width < 18 || corner.height < 18) throw new Error("the corner handle is too small");
+
+  // Fit height (default): only the side edges resize, and the page asks for its content's height.
+  await open("?demo=1&layout=compact&theme=reactor");
+  const autoCursors = await page.locator(".resize-handle").evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).cursor));
+  if (autoCursors.join(",") !== "ew-resize,ew-resize") throw new Error(`fit height handles: ${autoCursors}`);
+  for (const [layout, width] of [["compact", 360], ["minimal", 360], ["minimal", 260]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(`?demo=1&layout=${layout}&theme=reactor`);
+    await page.waitForFunction(() => document.documentElement.dataset.fitHeight);
+    const fit = Number(await page.evaluate(() => document.documentElement.dataset.fitHeight));
+    if (!(fit > 150 && fit < 600)) throw new Error(`${layout} fit height is ${fit}`);
+    await page.setViewportSize({ width, height: fit });
+    await page.waitForTimeout(100);
+    const box = await page.locator(".panel").evaluate((el) => ({ over: el.scrollHeight - el.clientHeight, wide: el.scrollWidth - el.clientWidth }));
+    if (box.over > 1) throw new Error(`${layout} at its fit height still scrolls by ${box.over}`);
+    if (box.wide > 0) throw new Error(`${layout} at ${width} px overflows sideways by ${box.wide}`);
+    await page.screenshot({ path: `${out}/fit-${layout}-${width}.png` });
+  }
+  // The minimize button is next to Refresh and the dock button.
+  await page.getByRole("button", { name: "Minimize to tray" }).waitFor();
+  // Antigravity's extra model group gets a line of its own with short window names.
+  const group = page.locator('[data-provider="antigravity"] .minimal-group');
+  if ((await group.locator(".group-name").textContent()) !== "Claude and GPT models") throw new Error("no model group line");
+  const groupLabels = await group.locator(".window-label").allTextContents();
+  if (groupLabels.join(",") !== "5h,Week") throw new Error(`group labels are ${groupLabels}`);
+  await page.setViewportSize({ width: 360, height: 460 });
 
   await page.getByRole("button", { name: "Refresh" }).click();
   await page.locator('.panel[data-refreshing="true"]').waitFor({ timeout: 2000 });

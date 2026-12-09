@@ -135,7 +135,13 @@ above was removed on 2026-12-09 at the owner's request):
   then one line per window: its short name in a fixed column ("5h", "Week", or the label
   the source gives), a thin plasma bar (6px) and the percent left; then the dollar amount
   if any. Reset time on hover (tooltip).
-- **minimal**: tile, name and per window its short name and the number, no bars.
+- **minimal**: tile, name and per window its short name and the number, no bars. The
+  numbers wrap under the name, and among themselves, when the row is too narrow. An
+  extra model group (a window labelled `<group> · <window>`, such as Antigravity's
+  "Claude and GPT models") gets its own line under the row: the group's name in muted
+  foot text, then its windows with short names. In compact the group's name heads its
+  meters; on the docked bar the group's windows are a block of their own, named with the
+  group's initials ("CG 5h").
 
 Every number carries the name of its window, so two percentages are never ambiguous.
 The tile and name are a button: it opens settings at that provider's setup steps.

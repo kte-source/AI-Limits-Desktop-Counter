@@ -622,6 +622,7 @@ fn hard_settings() -> Settings {
             show_header: true,
             taskbar_dock: false,
             taskbar_place: "on-taskbar".into(),
+            auto_height: true,
         },
         refresh: RefreshSettings {
             enabled: true,

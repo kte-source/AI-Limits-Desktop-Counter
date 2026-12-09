@@ -119,6 +119,7 @@ function useBrowserModel(active: boolean): Model {
     if (layout === "compact" || layout === "minimal") settings.layout = layout;
     if (theme) settings.theme = theme;
     if (motion === "full" || motion === "calm" || motion === "off") settings.motion = motion;
+    if (params.get("autoHeight") === "0") settings.window = { ...settings.window, autoHeight: false };
     const bar = params.get("bar");
     if (bar === "on-taskbar" || bar === "above-taskbar") {
       settings.window = { ...settings.window, taskbarDock: true, taskbarPlace: bar };
@@ -174,6 +175,11 @@ function useBrowserModel(active: boolean): Model {
     runProviderSetup: async () => strings.setupDesktopOnly,
     startResize: () => {},
     dragBar: () => {},
+    // The browser cannot resize its window: the wanted height is left on the page for checks.
+    fitHeight: (height) => {
+      document.documentElement.dataset.fitHeight = String(height);
+    },
+    hideWidget: () => setNote("desktop"),
     actionError: null,
   };
 }
@@ -322,6 +328,12 @@ function useDesktopModel(active: boolean): Model {
     },
     dragBar: (phase, dx) => {
       void action("drag_bar", { phase, dx });
+    },
+    fitHeight: (height) => {
+      void action("fit_height", { height });
+    },
+    hideWidget: () => {
+      void action("hide_widget");
     },
     startResize: (direction) => {
       void (async () => {

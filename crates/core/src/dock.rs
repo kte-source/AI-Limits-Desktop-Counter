@@ -157,6 +157,37 @@ pub fn bar_rect(
     (Rect { x, y, w, h }, place)
 }
 
+/// New top edge and height for a window whose height follows its content.
+///
+/// `want` is clamped between `min_h` and the work area's height (plus `slack`, the
+/// invisible border that may hang past the edge). A window docked to a bottom corner keeps
+/// its bottom edge; a top corner keeps its top edge; a free window keeps the edge nearer to
+/// its side of the screen, so one dragged near the bottom grows upward. The result stays
+/// inside the work area, as `dock_position` would place it.
+pub fn fit_height(work: Rect, y: i32, h: i32, want: i32, min_h: i32, slack: i32, dock: Dock) -> (i32, i32) {
+    let slack = slack.max(0);
+    let max_h = (work.h + 2 * slack).max(min_h.max(1));
+    let new_h = want.clamp(min_h.max(1), max_h);
+    let keep_bottom = match dock {
+        Dock::BottomLeft | Dock::BottomRight => true,
+        Dock::TopLeft | Dock::TopRight => false,
+        Dock::Free => {
+            let middle = y as i64 * 2 + h as i64;
+            middle > work.y as i64 * 2 + work.h as i64
+        }
+    };
+    let mut new_y = if keep_bottom { y + h - new_h } else { y };
+    let min_y = work.y - slack;
+    let max_y = work.y + work.h + slack - new_h;
+    if new_y > max_y {
+        new_y = max_y;
+    }
+    if new_y < min_y {
+        new_y = min_y;
+    }
+    (new_y, new_h)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,5 +289,35 @@ mod tests {
             assert_eq!(BarPlace::parse(place.key()), place);
         }
         assert_eq!(BarPlace::parse("nonsense"), BarPlace::OnTaskbar);
+    }
+
+    #[test]
+    fn fit_height_keeps_the_docked_edge() {
+        let work = screen();
+        // Bottom corner: the bottom edge stays where it was.
+        assert_eq!(fit_height(work, 500, 300, 200, 72, 0, Dock::BottomRight), (600, 200));
+        assert_eq!(fit_height(work, 600, 200, 300, 72, 0, Dock::BottomLeft), (500, 300));
+        // Top corner: the top edge stays.
+        assert_eq!(fit_height(work, 40, 300, 200, 72, 0, Dock::TopLeft), (40, 200));
+    }
+
+    #[test]
+    fn fit_height_free_window_grows_away_from_its_edge() {
+        let work = screen();
+        // Upper half: keeps the top.
+        assert_eq!(fit_height(work, 60, 200, 260, 72, 0, Dock::Free), (60, 260));
+        // Lower half: keeps the bottom.
+        assert_eq!(fit_height(work, 560, 200, 260, 72, 0, Dock::Free), (500, 260));
+    }
+
+    #[test]
+    fn fit_height_stays_on_the_screen() {
+        let work = screen();
+        // Taller than the work area: as tall as it, plus the invisible border.
+        assert_eq!(fit_height(work, 100, 300, 5000, 72, 8, Dock::TopRight), (12, 816));
+        // Never below the minimum.
+        assert_eq!(fit_height(work, 100, 300, 10, 72, 0, Dock::TopRight), (100, 72));
+        // A top-docked window that would grow past the bottom moves up.
+        assert_eq!(fit_height(work, 700, 100, 300, 72, 0, Dock::TopLeft), (520, 300));
     }
 }

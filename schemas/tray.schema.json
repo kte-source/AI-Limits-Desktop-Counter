@@ -52,6 +52,7 @@
                 "window.clickThrough",
                 "window.showHeader",
                 "window.taskbarDock",
+                "window.autoHeight",
                 "refresh.enabled",
                 "refresh.onStart",
                 "startWithWindows",

@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import type { Strings } from "../locale/en";
-import { formatClock, formatMoney, isLow, issueText, leftPercent, moneyLeft, resetsIn, shortWindowLabel } from "../format";
-import type { ProviderSnapshot } from "../types";
+import { formatClock, formatMoney, groupWindows, isLow, issueText, leftPercent, moneyLeft, resetsIn } from "../format";
+import type { ProviderSnapshot, WindowReading } from "../types";
 
 type Layout = "compact" | "minimal";
 
@@ -65,6 +65,7 @@ function Identity({ provider, strings, onOpen, children }: { provider: ProviderS
 }
 
 function Compact({ provider, threshold, asOf, strings, issue, onOpen }: RowProps) {
+  const groups = groupWindows(provider.windows, strings);
   return (
     <div className="compact">
       <div className="compact-top">
@@ -77,24 +78,26 @@ function Compact({ provider, threshold, asOf, strings, issue, onOpen }: RowProps
         <span className="running foot">⚠ {strings.runningOut}</span>
       ) : null}
       <div className="compact-meters">
-        {provider.windows.map((window) => {
-          const left = leftPercent(window.used);
-          const low = isLow(window.used, threshold);
-          const reset = resetsIn(window.resetsAt, asOf, strings);
-          return (
-            <div className="compact-window" key={window.id} data-window={window.id}>
-              <span className="window-label" title={window.label}>
-                {shortWindowLabel(window.label, strings)}
-              </span>
-              <div className="plasma tip" data-tip={reset}>
-                <span style={{ width: `${left}%` }} />
-              </div>
-              <span className={low ? "figure running" : "figure"} aria-label={strings.percentLeft(left, window.label)}>
-                {left}%
-              </span>
-            </div>
-          );
-        })}
+        {groups.main.map(({ window, label }) => (
+          <CompactWindow key={window.id} window={window} label={label} threshold={threshold} asOf={asOf} strings={strings} />
+        ))}
+        {groups.groups.map((group) => (
+          <div className="window-group" key={group.name} data-group={group.name}>
+            <span className="group-name foot" title={group.name}>
+              {group.name}
+            </span>
+            {group.windows.map(({ window, label }) => (
+              <CompactWindow
+                key={window.id}
+                window={window}
+                label={label || "·"}
+                threshold={threshold}
+                asOf={asOf}
+                strings={strings}
+              />
+            ))}
+          </div>
+        ))}
         {provider.money.map((row) => {
           const left = moneyLeft(row);
           return left == null ? null : (
@@ -113,38 +116,83 @@ function Compact({ provider, threshold, asOf, strings, issue, onOpen }: RowProps
 }
 
 function Minimal({ provider, threshold, asOf, strings, issue, onOpen }: RowProps) {
+  const groups = groupWindows(provider.windows, strings);
   return (
     <div className="minimal">
-      <Identity provider={provider} strings={strings} onOpen={onOpen} />
-      {issue ? <span className="issue">⚠ {issue}</span> : null}
-      {provider.windows.length === 0 && provider.money.length === 0 && !issue ? <span className="muted foot">{strings.noData}</span> : null}
-      <span className="minimal-numbers">
-        {provider.windows.map((window) => {
-          const left = leftPercent(window.used);
-          const low = isLow(window.used, threshold);
-          const reset = resetsIn(window.resetsAt, asOf, strings);
-          return (
-            <span
-              key={window.id}
-              className="minimal-window"
-              data-window={window.id}
-              title={reset ? `${window.label} · ${reset}` : window.label}
-              aria-label={strings.percentLeft(left, window.label)}
-            >
-              <span className="window-label">{shortWindowLabel(window.label, strings)}</span>
-              <span className={low ? "figure running" : "figure"}>{left}%</span>
-            </span>
-          );
-        })}
-        {provider.money.map((row) => {
-          const left = moneyLeft(row);
-          return left == null ? null : (
-            <span key={row.id} className="minimal-window" data-money={row.id} title={row.label}>
-              <span className="window-label">{row.label}</span>
-              <span className="figure">{formatMoney(left, row.currency)}</span>
-            </span>
-          );
-        })}
+      <div className="minimal-top">
+        <Identity provider={provider} strings={strings} onOpen={onOpen} />
+        {issue ? <span className="issue">⚠ {issue}</span> : null}
+        {provider.windows.length === 0 && provider.money.length === 0 && !issue ? <span className="muted foot">{strings.noData}</span> : null}
+        <span className="minimal-numbers">
+          {groups.main.map(({ window, label }) => (
+            <MinimalWindow key={window.id} window={window} label={label} threshold={threshold} asOf={asOf} strings={strings} />
+          ))}
+          {provider.money.map((row) => {
+            const left = moneyLeft(row);
+            return left == null ? null : (
+              <span key={row.id} className="minimal-window" data-money={row.id} title={row.label}>
+                <span className="window-label">{row.label}</span>
+                <span className="figure">{formatMoney(left, row.currency)}</span>
+              </span>
+            );
+          })}
+        </span>
+      </div>
+      {groups.groups.map((group) => (
+        <div className="minimal-group" key={group.name} data-group={group.name}>
+          <span className="group-name foot" title={group.name}>
+            {group.name}
+          </span>
+          <span className="minimal-numbers">
+            {group.windows.map(({ window, label }) => (
+              <MinimalWindow key={window.id} window={window} label={label} threshold={threshold} asOf={asOf} strings={strings} />
+            ))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface WindowProps {
+  window: WindowReading;
+  label: string;
+  threshold: number;
+  asOf: string;
+  strings: Strings;
+}
+
+function MinimalWindow({ window, label, threshold, asOf, strings }: WindowProps) {
+  const left = leftPercent(window.used);
+  const low = isLow(window.used, threshold);
+  const reset = resetsIn(window.resetsAt, asOf, strings);
+  return (
+    <span
+      className="minimal-window"
+      data-window={window.id}
+      title={reset ? `${window.label} · ${reset}` : window.label}
+      aria-label={strings.percentLeft(left, window.label)}
+    >
+      {label ? <span className="window-label">{label}</span> : null}
+      <span className={low ? "figure running" : "figure"}>{left}%</span>
+    </span>
+  );
+}
+
+function CompactWindow({ window, label, threshold, asOf, strings }: WindowProps) {
+  const left = leftPercent(window.used);
+  const low = isLow(window.used, threshold);
+  const reset = resetsIn(window.resetsAt, asOf, strings);
+  return (
+    <div className="compact-window" data-window={window.id}>
+      <span className="window-label" title={window.label}>
+        {label}
+      </span>
+      <div className="plasma tip" data-tip={reset}>
+        <span style={{ width: `${left}%` }} />
+      </div>
+      <span className={low ? "figure running" : "figure"} aria-label={strings.percentLeft(left, window.label)}>
+        {left}%
       </span>
     </div>
   );

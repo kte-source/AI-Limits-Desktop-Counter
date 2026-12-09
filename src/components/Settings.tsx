@@ -254,6 +254,8 @@ export function Settings({ model, strings }: Props) {
         <Toggle label={strings.clickThrough} checked={settings.window.clickThrough} onChange={(clickThrough) => update({ ...settings, window: { ...settings.window, clickThrough } })} />
         <p className="help muted foot">{strings.clickThroughNote}</p>
         <Toggle label={strings.showHeader} checked={settings.window.showHeader} onChange={(showHeader) => update({ ...settings, window: { ...settings.window, showHeader } })} />
+        <Toggle label={strings.autoHeight} checked={settings.window.autoHeight} onChange={(autoHeight) => update({ ...settings, window: { ...settings.window, autoHeight } })} />
+        <p className="help muted foot">{strings.autoHeightHelp}</p>
         <Toggle label={strings.dockBar} checked={settings.window.taskbarDock} onChange={(taskbarDock) => update({ ...settings, window: { ...settings.window, taskbarDock } })} />
         <label className="row">
           <span>{strings.taskbarPlace}</span>
