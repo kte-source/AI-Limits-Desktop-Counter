@@ -124,6 +124,17 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `claude/project-thread-rtyki5` (merged into `dev` at the owner's request): **limits read
+  without AgenticOS**, the way AgenticOS reads them. `.cmd` shims (npm `codex.cmd`,
+  `agy.cmd`) start again (the `cmd.exe` line goes raw); the Codex and Grok JSON-RPC
+  servers are closed and stopped after their answer (the first such read used to hang
+  and block every later read and Check now); Grok sends `protocolVersion` and
+  `authenticate` with `methodId`; the readers also search AgenticOS's install paths; Check
+  now is always in a provider's setup panel and says what the read found. Checked here:
+  `cargo test --workspace` (new: a server that never exits is stopped, Grok handshake,
+  raw shim line), typecheck, build, Playwright shots (`provider-setup-check.png`), Windows
+  CI. **Untested on Windows:** live reads of Codex, Grok, Antigravity and Claude Code, the
+  `taskkill /T` stop, and no console flash from the shims.
 - `build-261210.8` (merged into `main` at the owner's request), `claude/project-thread-klgjjc`: **time to reset on the meters**. Undocked compact meters
   are 14px and show the countdown inside (`↻ 2h 14m`); the docked bar shows it above a
   lowered meter (the owner picked this over a pulsing mark). A 5h reset under an hour and

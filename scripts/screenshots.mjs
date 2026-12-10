@@ -189,6 +189,10 @@ try {
   await page.locator("#provider-setup-codex").getByRole("button", { name: "Log in" }).click();
   await page.locator("#provider-setup-codex .setup-status.error").waitFor();
   await page.screenshot({ path: `${out}/provider-setup-run.png` });
+  // Check now always answers in the panel: here the demo row, on the desktop the new read.
+  await page.locator("#provider-setup-codex").getByRole("button", { name: "Check now" }).click();
+  await page.locator('#provider-setup-codex [data-check="ok"]').waitFor();
+  await page.screenshot({ path: `${out}/provider-setup-check.png` });
 
   // The dock button turns the widget into one line at the bottom of the screen.
   await page.setViewportSize({ width: 360, height: 460 });

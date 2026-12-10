@@ -132,6 +132,10 @@ export const en = {
   setupInstallButton: "Install",
   setupLoginButton: "Log in",
   setupCheckNow: "Check now",
+  setupChecking: "Checking…",
+  setupCheckOk: (time: string) => (time ? `Read just now: limits as of ${time}.` : "Read just now."),
+  setupCheckIssue: (reason: string) => `The read failed: ${reason}. The full output is in the log.`,
+  setupCheckEmpty: "The read returned no limits. The full output is in the log.",
   setupRuns: (command: string) => `Runs: ${command}`,
   setupOpened: (step: "install" | "login") =>
     step === "install"

@@ -324,3 +324,25 @@ for a weekly one; other windows are never marked. The countdown is measured from
 snapshot's `asOf`, like the tooltip, so it moves with each refresh. The demo fixture's
 OpenAI week resets in 17 h so the screenshots show a near reset.
 
+## 2026-12-10: CLI readers work without AgenticOS, as AgenticOS reads them
+
+The owner's Windows test showed no limits without AgenticOS, Codex and Grok never
+refreshing, and Check now doing nothing. The readers were compared with AgenticOS's
+(`limits-codex.mjs`, `usage-grok.mjs`), which work on the owner's computer. Three causes:
+
+- `.cmd` shims (npm's `codex.cmd`, `agy.cmd`) were started through `cmd.exe /d /s /c` with
+  the line passed as a normal argument, so its quotes reached `cmd.exe` as `\"` and the
+  shim never ran. The line now goes raw (`build_command`).
+- After the JSON-RPC answer the widget waited for `codex app-server` / `grok agent stdio`
+  to exit while keeping their stdin open. They never exit, so the first such read hung,
+  held the read lock, and every later read (all providers, Check now) waited forever. Now
+  stdin is closed, the process gets 1.5 s, then it is killed (`taskkill /T` on Windows).
+- Grok's `authenticate` had no `methodId`, and `initialize` no `protocolVersion`. Both now
+  match AgenticOS; the billing parser also reads fields under `config`, on-demand use and a
+  period that already ended, like AgenticOS.
+
+The default provider files list the install paths AgenticOS uses (`%APPDATA%\npm\codex.cmd`,
+Grok's three, `agy.cmd`), and the built-in readers search them after the provider's own
+`paths` and `PATH`, so a `providers/*.json` copied by an older build still finds the CLI.
+Check now is always shown in a provider's setup panel and says what the read found.
+

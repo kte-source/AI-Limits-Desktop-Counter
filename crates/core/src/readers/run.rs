@@ -6,9 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::command::prepare_command;
-#[cfg(windows)]
-use crate::command::CREATE_NO_WINDOW;
+use crate::command::build_command;
 
 #[derive(Debug, Clone)]
 pub struct Program {
@@ -67,21 +65,14 @@ pub fn converse(
     collect(program, &mut child, Some((&mut stdin, talk)))
 }
 
-fn spawn(program: &Program, windows: bool) -> Result<std::process::Child, String> {
-    let (bin, args) = prepare_command(&program.program, &program.args, windows);
-    let mut command = Command::new(&bin);
+fn spawn(program: &Program, _windows: bool) -> Result<std::process::Child, String> {
+    let mut command: Command = build_command(&program.program, &program.args);
     command
-        .args(&args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     for (key, value) in &program.env {
         command.env(key, value);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(CREATE_NO_WINDOW);
     }
     command.spawn().map_err(|err| err.to_string())
 }
@@ -164,7 +155,15 @@ fn collect(
     }
     if started.elapsed() >= program.timeout && !finished {
         timed_out = true;
-        let _ = child.kill();
+    }
+    if finished || timed_out {
+        // A JSON-RPC server (`codex app-server`, `grok agent stdio`) keeps running while its
+        // stdin is open: close it, give the process a moment to leave, then stop it. Waiting
+        // for it to exit on its own would hang every later read.
+        if let Some((stdin, _)) = talk.as_mut() {
+            drop(stdin.take());
+        }
+        stop(child, Duration::from_millis(if timed_out { 0 } else { 1500 }));
     }
     let status = child.wait().map_err(|err| err.to_string())?;
     let stderr = locked(&err_buf);
@@ -174,6 +173,30 @@ fn collect(
         code: status.code(),
         timed_out,
     })
+}
+
+/// Waits up to `grace` for the process to exit, then kills it (with its children on
+/// Windows, where a `.cmd` shim leaves the real CLI running under `cmd.exe`).
+fn stop(child: &mut std::process::Child, grace: Duration) {
+    let until = Instant::now() + grace;
+    while Instant::now() < until {
+        if let Ok(Some(_)) = child.try_wait() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(crate::command::CREATE_NO_WINDOW)
+            .status();
+    }
+    let _ = child.kill();
 }
 
 fn locked(buf: &Mutex<String>) -> String {
