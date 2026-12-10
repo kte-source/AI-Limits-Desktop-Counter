@@ -183,7 +183,8 @@ test("local edits are stashed, not lost", async () => {
   writeFileSync(join(root, "README.md"), "my edit\n");
   const result = await update({ ...harness(root).opts, branch: "dev" });
   assert.equal(result.stashed, 1);
-  assert.equal(readFileSync(join(root, "README.md"), "utf8"), "readme\n");
+  // Git for Windows may check text out with CRLF (core.autocrlf).
+  assert.equal(readFileSync(join(root, "README.md"), "utf8").replace(/\r\n/g, "\n"), "readme\n");
   assert.match(git(root, "stash", "list"), /Saved by the updater before switching to dev/);
 });
 
