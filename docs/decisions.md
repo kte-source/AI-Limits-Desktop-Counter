@@ -304,3 +304,12 @@ glows softly when an update exists, so the user decides when to update.
 - **Default view.** The strip above the taskbar (`taskbarDock: true`,
   `taskbarPlace: above-taskbar`) is the default for a new install. The first start copies
   the defaults into the user's `settings.json`, so later starts keep what the user chose.
+
+## 2026-12-10: Status keeps one line per older build
+
+The status list in `AGENTS.md` had grown to one long paragraph per build. It now keeps
+the full note only for the newest work and one line per older build; the details stay in
+git history and in the sections above, and everything untested is in
+`docs/windows-checklist.md`. Merged task branches may be deleted from GitHub (the owner
+approved it for the 18 merged branches on this date). The README puts install, use and
+update first and building from source under Develop.
