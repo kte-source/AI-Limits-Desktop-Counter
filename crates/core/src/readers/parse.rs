@@ -348,7 +348,7 @@ impl GrokState {
         let id = value.get("id").and_then(Value::as_i64);
         if self.phase == 1 && id == Some(1) {
             if let Some(message) = rpc_error(&value) {
-                self.parsed = login_or_message(&message);
+                self.parsed = login_or_message(&format!("initialize: {message}"));
                 return Converse::Done;
             }
             self.phase = 2;
@@ -378,9 +378,13 @@ impl GrokState {
             return Converse::Send(vec![request.to_string()]);
         }
         if self.phase == 2 && id == Some(2) {
+            // Newer Grok CLIs have no `authenticate` (JSON-RPC -32601, "Method not found"):
+            // they use their stored login for `_x.ai/billing` directly, so go on to it.
             if let Some(message) = rpc_error(&value) {
-                self.parsed = login_or_message(&message);
-                return Converse::Done;
+                if rpc_code(&value) != Some(-32601) {
+                    self.parsed = login_or_message(&format!("authenticate: {message}"));
+                    return Converse::Done;
+                }
             }
             self.phase = 3;
             return Converse::Send(vec![
@@ -389,7 +393,15 @@ impl GrokState {
         }
         if self.phase == 3 && id == Some(3) {
             if let Some(message) = rpc_error(&value) {
-                self.parsed = login_or_message(&message);
+                self.parsed = if rpc_code(&value) == Some(-32601) {
+                    Parsed::issue(
+                        "message",
+                        Some("this grok version has no _x.ai/billing; update the Grok CLI".into()),
+                        false,
+                    )
+                } else {
+                    login_or_message(&format!("_x.ai/billing: {message}"))
+                };
             } else {
                 self.parsed = parse_grok(value.get("result").unwrap_or(&value), self.now);
             }
@@ -582,6 +594,15 @@ fn grok_credit(value: &Value, now: DateTime<Utc>) -> Option<WindowReading> {
     })
 }
 
+fn span_rank(window: &str) -> u8 {
+    match window.to_ascii_lowercase().as_str() {
+        "5h" | "five_hour" => 0,
+        "daily" | "1d" => 1,
+        "weekly" | "7d" | "seven_day" => 2,
+        _ => 3,
+    }
+}
+
 pub fn parse_antigravity(stdout: &str) -> Parsed {
     let Some(value) = extract_json(stdout) else {
         return Parsed::issue("message", Some(short(stdout)), false);
@@ -637,6 +658,8 @@ pub fn parse_antigravity(stdout: &str) -> Parsed {
                 extras.push((window.to_string(), used, resets_at));
             }
         }
+        // Shortest window first in every group, like the main 5 h / Week pair.
+        extras.sort_by_key(|(window, _, _)| span_rank(window));
         for (index, (window, used, resets_at)) in extras.iter().enumerate() {
             let label = if extras.len() == 1 || window.is_empty() {
                 group_name.to_string()
@@ -656,6 +679,12 @@ pub fn parse_antigravity(stdout: &str) -> Parsed {
             });
         }
     }
+    // The CLI lists the weekly bucket first; every provider shows 5 h before Week.
+    windows.sort_by_key(|window| match window.id.as_str() {
+        "five_hour" => 0,
+        "seven_day" => 1,
+        _ => 2,
+    });
     if windows.is_empty() {
         return Parsed::issue("message", Some("usage groups were empty".into()), false);
     }
@@ -832,6 +861,10 @@ fn extract_json(text: &str) -> Option<Value> {
     None
 }
 
+fn rpc_code(value: &Value) -> Option<i64> {
+    value.pointer("/error/code").and_then(Value::as_i64)
+}
+
 fn rpc_error(value: &Value) -> Option<String> {
     value
         .pointer("/error/message")
@@ -967,10 +1000,10 @@ mod tests {
     fn antigravity_remaining_fraction_is_turned_into_used() {
         let stdout = "banner\n{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.97,\"reset_time\":\"2026-01-05T00:00:00Z\"},{\"id\":\"gemini-5h\",\"window\":\"5h\",\"remaining_fraction\":0.96,\"reset_time\":\"2026-01-01T15:00:00Z\"}]},{\"name\":\"Other group\",\"buckets\":[{\"id\":\"other-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.5,\"reset_time\":\"2026-01-04T00:00:00Z\"}]}]}}}\n";
         let parsed = parse_antigravity(stdout);
-        assert_eq!(parsed.windows[0].id, "seven_day");
-        assert!((parsed.windows[0].used - 0.03).abs() < 0.001);
-        assert_eq!(parsed.windows[1].id, "five_hour");
-        assert!((parsed.windows[1].used - 0.04).abs() < 0.001);
+        assert_eq!(parsed.windows[0].id, "five_hour", "5 h comes first, as for every provider");
+        assert!((parsed.windows[0].used - 0.04).abs() < 0.001);
+        assert_eq!(parsed.windows[1].id, "seven_day");
+        assert!((parsed.windows[1].used - 0.03).abs() < 0.001);
         assert_eq!(parsed.windows[2].label, "Other group");
         assert!((parsed.windows[2].used - 0.5).abs() < 0.001);
     }
@@ -1032,6 +1065,36 @@ mod tests {
         ));
         assert!(matches!(done, Converse::Done));
         assert!((state.parsed.windows[0].used - 0.30).abs() < 0.001);
+    }
+
+    #[test]
+    fn grok_without_authenticate_goes_straight_to_billing() {
+        let mut state = GrokState::new(now());
+        state.on_line(None);
+        state.on_line(Some(r#"{"jsonrpc":"2.0","id":1,"result":{}}"#));
+        let next = state.on_line(Some(
+            r#"{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}"#,
+        ));
+        match next {
+            Converse::Send(lines) => assert!(lines[0].contains("_x.ai/billing")),
+            other => panic!("{other:?}"),
+        }
+        state.on_line(Some(
+            r#"{"jsonrpc":"2.0","id":3,"result":{"creditUsagePercent":5,"currentPeriod":{"end":"2026-01-08T00:00:00Z"}}}"#,
+        ));
+        assert!(state.parsed.issue.is_none());
+        assert!((state.parsed.windows[0].used - 0.05).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_missing_billing_method_names_the_method() {
+        let mut state = GrokState::new(now());
+        state.on_line(None);
+        state.on_line(Some(r#"{"id":1,"result":{}}"#));
+        state.on_line(Some(r#"{"id":2,"result":{}}"#));
+        state.on_line(Some(r#"{"id":3,"error":{"code":-32601,"message":"Method not found"}}"#));
+        let detail = state.parsed.issue.unwrap().detail.unwrap();
+        assert!(detail.contains("_x.ai/billing"), "{detail}");
     }
 
     #[test]

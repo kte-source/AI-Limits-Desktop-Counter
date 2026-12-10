@@ -346,3 +346,18 @@ Grok's three, `agy.cmd`), and the built-in readers search them after the provide
 `paths` and `PATH`, so a `providers/*.json` copied by an older build still finds the CLI.
 Check now is always shown in a provider's setup panel and says what the read found.
 
+## 2026-12-10: Grok without authenticate, 5h before Week, readable countdowns
+
+The owner's Grok showed "Method not found". Newer Grok CLIs answer `authenticate` with
+JSON-RPC `-32601` and use their stored login for `_x.ai/billing` directly (as CodexBar's
+notes describe), so the reader now goes on to the billing call after that error; other
+`authenticate` errors still stop the read. Errors name the step (`initialize:`,
+`authenticate:`, `_x.ai/billing:`) so the row says which call failed.
+
+Antigravity's CLI lists the weekly bucket before the 5-hour one. Every provider now shows
+the shortest window first: the parser sorts its windows, and the widget sorts each
+provider's windows and each model group by span, whatever the source.
+
+The countdown on the docked bar was 9px in the dimmest text color; it is now 10.5px in
+the main text color, and the one inside compact meters is 10.5px as well.
+

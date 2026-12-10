@@ -113,7 +113,8 @@ windows labeled with their group name. Do not hard-code model names. No money kn
 `grok agent stdio`, newline-delimited JSON-RPC 2.0: `initialize` (with `protocolVersion: 1`
 and `clientCapabilities`), then `authenticate` with `params.methodId` taken from the
 `authMethods` of the `initialize` answer (`grok.com` when offered; reuses the CLI's own
-login, takes a few seconds), then `_x.ai/billing`; each request waits for the previous
+login, takes a few seconds; newer CLIs answer it with `-32601` Method not found and need
+no call, so go on), then `_x.ai/billing`; each request waits for the previous
 answer. Confirmed on Windows (Grok Build 1.0.89).
 
 The answer varies; accept, in this order:

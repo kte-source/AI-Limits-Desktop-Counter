@@ -359,9 +359,9 @@ button { cursor: pointer; }
   align-items: center;
   padding: 0 6px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-style: normal;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1;
   color: var(--text-1);
@@ -375,12 +375,13 @@ button { cursor: pointer; }
 .bar-meter { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; padding-top: 3px; }
 .bar-reset {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10.5px;
   font-style: normal;
+  font-weight: 600;
   line-height: 1;
-  color: var(--text-3);
+  color: var(--text-1);
   white-space: nowrap;
 }
-.bar-window[data-soon="true"] .bar-reset { color: rgb(var(--accent-rgb)); font-weight: 600; }
+.bar-window[data-soon="true"] .bar-reset { color: rgb(var(--accent-rgb)); font-weight: 700; }
 .bar-meter .plasma { width: 100%; min-width: 34px; }
 .bar-shell[data-place="on-taskbar"] .bar-meter .plasma { width: 100%; min-width: 30px; }
