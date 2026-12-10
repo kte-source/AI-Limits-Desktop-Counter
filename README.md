@@ -17,47 +17,6 @@ tokens. When AgenticOS is open on this machine it reads that dashboard on `127.0
 - Visual spec: [docs/design.md](docs/design.md)
 - Windows checks for a release: [docs/windows-checklist.md](docs/windows-checklist.md)
 
-## Use it
-
-Build on Windows (this needs the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
-and a working Rust toolchain):
-
-```bash
-npm install
-npm run tauri build
-```
-
-The program is `src-tauri/target/release/ai-limits-desktop-counter.exe`. A desktop
-shortcut should point at that file. The NSIS installer, when the bundle step succeeds, is
-under `src-tauri/target/release/bundle/nsis/`. It is unsigned, so Windows SmartScreen will
-warn. That is an open decision, not a bug in the installer script.
-
-For day-to-day development:
-
-```bash
-npm install
-npm run tauri dev
-```
-
-On first launch the app copies its default config into
-`%APPDATA%\AI Limits Desktop Counter\`. Demo numbers are off. Turn **Demo data** on in
-Settings if you want the sample card without a CLI. **Start with Windows** adds or removes
-a Run entry named `AI Limits Desktop Counter`. Automatic refresh is on, every 15 minutes,
-and the first read runs at startup (then again after 1 and 3 minutes if that read fails).
-The last readings are kept in `cache.json` in that same folder.
-
-A provider that is not installed is hidden on the widget and listed in Settings. A failed
-refresh keeps the last good numbers, shows a short reason on the row, and writes the full
-CLI output to `log.txt` and the console. There is no console window for the CLIs
-themselves.
-
-## Mod it
-
-Providers, the tray menu, themes, and settings are JSON. Add a provider that prints JSON
-by dropping a file in the user `providers` folder with `"reader": "command"` and a `map`
-of JSON pointers. See [docs/configuration.md](docs/configuration.md). Layouts are the two
-built-in ones (`compact`, `minimal`). Colors and type live in `src/styles/tokens.css`.
-
 ## Install and run (Windows)
 
 The quickest way: download `ai-limits-desktop-counter.exe` from the newest
@@ -79,6 +38,18 @@ On the first start the widget sits as a strip just above the taskbar. ⇱ turns 
 window; from then on it starts the way you left it.
 
 ## Use
+
+On first launch the app copies its default config into
+`%APPDATA%\AI Limits Desktop Counter\`. Demo numbers are off. Turn **Demo data** on in
+Settings if you want the sample card without a CLI. **Start with Windows** adds or removes
+a Run entry named `AI Limits Desktop Counter`. Automatic refresh is on, every 15 minutes,
+and the first read runs at startup (then again after 1 and 3 minutes if that read fails).
+The last readings are kept in `cache.json` in that same folder.
+
+A provider that is not installed is hidden on the widget and listed in Settings. A failed
+refresh keeps the last good numbers, shows a short reason on the row, and writes the full
+CLI output to `log.txt` and the console. There is no console window for the CLIs
+themselves.
 
 - Drag the header to move the widget; drag any edge or corner to resize it.
 - Right-click the widget for the same menu as the tray icon.
@@ -110,7 +81,7 @@ The scripts do the same from the folder. Switching branches needs
 
 - `Update-Stable.cmd` fetches the newest `main` from GitHub and downloads its released
   build (no build tools; without Node.js or git it only downloads the release).
-- `Update-Dev.cmd` fetches `dev` (the integration branch, once it exists) and builds it
+- `Update-Dev.cmd` fetches `dev` (the integration branch) and builds it
   from source.
 - `Update-Test-Branch.cmd` lists the repository's branches (main and dev first; branches
   already merged into them are hidden) and switches this folder to the one you pick, so
@@ -125,12 +96,42 @@ that belong to the repository, they are saved with `git stash` first (`git stash
 console shows a short reason when something fails; the full log is `update.log`, the build
 output `build.log`.
 
+## Mod it
+
+Providers, the tray menu, themes, and settings are JSON. Add a provider that prints JSON
+by dropping a file in the user `providers` folder with `"reader": "command"` and a `map`
+of JSON pointers. See [docs/configuration.md](docs/configuration.md). Layouts are the two
+built-in ones (`compact`, `minimal`). Colors and type live in `src/styles/tokens.css`.
+
 ## Develop
+
+Build from source on Windows (this needs the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+and a working Rust toolchain):
+
+```bash
+npm install
+npm run tauri build
+```
+
+The program is `src-tauri/target/release/ai-limits-desktop-counter.exe`. A desktop
+shortcut should point at that file. The NSIS installer, when the bundle step succeeds, is
+under `src-tauri/target/release/bundle/nsis/`. It is unsigned, so Windows SmartScreen will
+warn. That is an open decision, not a bug in the installer script.
+
+For day-to-day development:
+
+```bash
+npm install
+npm run tauri dev
+```
+
+Checks:
 
 ```bash
 npm run typecheck
 npm run build
 cargo test --workspace
+npm run test:scripts
 npx playwright install chromium
 npm run shots
 ```
