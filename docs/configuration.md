@@ -56,7 +56,8 @@ committed.
   "startWithWindows": false,
   "providers": ["claude-code", "codex", "antigravity", "grok"],
   "bridge": { "enabled": true, "ports": [7700, 7701], "prefer": "stable" },
-  "demo": false
+  "demo": false,
+  "checkUpdates": true
 }
 ```
 
@@ -70,6 +71,9 @@ committed.
   by that much, so the gap you see is the gap you set. Ignored while `dock` is `free`.
 - `taskbarDock` (the dock button next to Refresh, and "Dock to the taskbar" in the tray):
   the widget becomes one line at the bottom of the screen with every provider's windows.
+  On by default (with `taskbarPlace` `above-taskbar`), so a new install starts as the
+  strip; the first start copies the defaults into the user's `settings.json`, so later
+  starts keep whatever the user chose last.
   Undocking brings back the window's previous size, position and `dock`, which stay in
   `window.json` while the bar is shown. Dragging the bar moves it sideways only; its ends
   resize it. Its spot per place is kept in `taskbar.json` in the config folder.
@@ -101,6 +105,12 @@ committed.
   `docs/limit-sources.md`.
 - `demo`: sample numbers. Off by default. While it is on, the bridge and the CLIs are
   not drawn.
+- `checkUpdates` (Settings → Window → "Check for updates", default on): 20 s after the
+  start and then every 6 hours the widget asks `api.github.com` whether a newer build
+  exists: a released build compares its build number with the newest GitHub Release, a
+  build from source compares its commit with its branch. A newer build shows the Update
+  button next to Refresh; nothing is downloaded or installed until it is clicked. A
+  build without git information (e.g. from a source ZIP) never checks. Off: no request.
 - `startWithWindows`: on Windows, the app writes or removes the Run value
   `AI Limits Desktop Counter` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
   The command is the current executable, quoted when the path contains spaces. On other
