@@ -249,7 +249,7 @@ button { cursor: pointer; }
   text-overflow: ellipsis;
 }
 .bar-window .figure { font-size: var(--fs-small); }
-.bar-window .plasma { --meter-h: 4px; width: 34px; }
+.bar-window .plasma { --meter-h: 4px; }
 /* On the taskbar (about 48 px high) each provider's windows stack in two short rows:
    name, percent, meter. */
 .bar-shell[data-place="on-taskbar"] .bar-line { gap: 10px; }
@@ -257,15 +257,14 @@ button { cursor: pointer; }
 .bar-shell[data-place="on-taskbar"] .bar-provider + .bar-provider { padding-left: 10px; }
 .bar-shell[data-place="on-taskbar"] .bar-windows {
   display: inline-grid;
-  grid-template-columns: auto auto 24px;
+  grid-template-columns: auto auto auto;
   column-gap: 5px;
-  row-gap: 1px;
+  row-gap: 0;
   align-items: center;
 }
 .bar-shell[data-place="on-taskbar"] .bar-window { display: contents; }
 .bar-shell[data-place="on-taskbar"] .bar-window .window-label { font-size: var(--fs-micro); }
 .bar-shell[data-place="on-taskbar"] .bar-window .figure { font-size: var(--fs-foot); line-height: 1.25; text-align: right; }
-.bar-shell[data-place="on-taskbar"] .bar-window .plasma { width: 24px; }
 .bar-actions { flex: none; display: flex; align-items: center; gap: 2px; }
 .bar-actions .icon-button { width: 24px; height: 24px; }
 .bar-notice { margin: 0 4px 0 0; font-size: var(--fs-foot); cursor: help; }
@@ -350,3 +349,38 @@ button { cursor: pointer; }
 .setup-status { color: var(--st-good); }
 .setup-status.error { color: var(--st-critical); }
 .error-screen { padding: 24px; }
+
+/* Reset countdown. Undocked: written inside a thicker meter. */
+.compact .plasma { --meter-h: 14px; }
+.meter-reset {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--text-1);
+  text-shadow: 0 0 2px #000, 0 0 4px #000;
+  pointer-events: none;
+}
+.meter-reset[data-soon="true"] { color: rgb(var(--accent-rgb)); }
+
+/* Docked: the meter sits low, with the countdown above it; near a reset (5h under an hour,
+   the week under a day) the countdown takes the accent color. */
+.bar-meter { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; padding-top: 3px; }
+.bar-reset {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-style: normal;
+  line-height: 1;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.bar-window[data-soon="true"] .bar-reset { color: rgb(var(--accent-rgb)); font-weight: 600; }
+.bar-meter .plasma { width: 100%; min-width: 34px; }
+.bar-shell[data-place="on-taskbar"] .bar-meter .plasma { width: 100%; min-width: 30px; }

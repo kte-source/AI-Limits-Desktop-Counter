@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { UpdateButton } from "./UpdateButton";
 import type { Strings } from "../locale/en";
-import { formatMoney, groupInitials, groupWindows, isLow, issueText, leftPercent, moneyLeft, resetsIn } from "../format";
+import { formatMoney, groupInitials, groupWindows, isLow, issueText, leftPercent, moneyLeft, resetMs, resetSoon, resetsIn, shortDuration } from "../format";
 import type { Model, ProviderSnapshot, Snapshot, WindowReading } from "../types";
 
 interface Props {
@@ -255,17 +255,23 @@ function BarWindow({
   const left = leftPercent(window.used);
   const low = isLow(window.used, threshold);
   const reset = resetsIn(window.resetsAt, asOf, strings);
+  const ms = resetMs(window.resetsAt, asOf);
+  const soon = resetSoon(window.label, ms, strings);
   return (
     <span
       className="bar-window"
       data-window={window.id}
+      data-soon={soon ? "true" : "false"}
       title={reset ? `${provider.name} · ${window.label} · ${reset}` : `${provider.name} · ${window.label}`}
       aria-label={strings.percentLeft(left, window.label)}
     >
       <span className="window-label">{label}</span>
       <span className={low ? "figure running" : "figure"}>{left}%</span>
-      <span className="plasma">
-        <span style={{ width: `${left}%` }} />
+      <span className="bar-meter">
+        {ms == null ? null : <em className="bar-reset">{shortDuration(ms)}</em>}
+        <span className="plasma">
+          <span style={{ width: `${left}%` }} />
+        </span>
       </span>
     </span>
   );

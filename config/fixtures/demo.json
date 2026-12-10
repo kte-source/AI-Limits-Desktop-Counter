@@ -25,7 +25,7 @@
       "updatedAt": "2026-01-01T10:00:00Z",
       "windows": [
         { "id": "five_hour", "label": "5 h window", "used": 0.31, "resetsAt": "2026-01-01T14:02:00Z" },
-        { "id": "seven_day", "label": "Week", "used": 0.18, "resetsAt": "2026-01-06T11:00:00Z" }
+        { "id": "seven_day", "label": "Week", "used": 0.18, "resetsAt": "2026-01-02T03:00:00Z" }
       ],
       "money": [],
       "stale": false,

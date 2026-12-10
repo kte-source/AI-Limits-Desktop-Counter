@@ -124,6 +124,12 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261210.8` (merged into `main` at the owner's request), `claude/project-thread-klgjjc`: **time to reset on the meters**. Undocked compact meters
+  are 14px and show the countdown inside (`↻ 2h 14m`); the docked bar shows it above a
+  lowered meter (the owner picked this over a pulsing mark). A 5h reset under an hour and
+  a weekly one under a day are in the accent color. Checked here: typecheck, build,
+  Playwright shots with new checks (countdown text, near-reset mark, countdown above the
+  meter). **Untested on Windows:** the look on a real taskbar and at other display scales.
 - `build-261210.7` (merged into `main` at the owner's request), `claude/project-thread-orrfdd`: repository cleanup. README puts install and update
   first and moves building from source under Develop; this status list keeps one line per
   older build (full notes are in git history and `docs/decisions.md`); stale plan and
