@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { UpdateButton } from "./UpdateButton";
 import type { Strings } from "../locale/en";
 import { formatMoney, groupInitials, groupWindows, isLow, issueText, leftPercent, moneyLeft, resetsIn } from "../format";
 import type { Model, ProviderSnapshot, Snapshot, WindowReading } from "../types";
@@ -135,6 +136,7 @@ export function Bar({ model, snapshot, strings, preview }: Props) {
               ⚠ {strings.barNotices(notices.length)}
             </span>
           ) : null}
+          <UpdateButton snapshot={snapshot} model={model} />
           <button className="icon-button" type="button" aria-label={strings.refresh} title={strings.refresh} onClick={model.refresh}>
             <span className="spin">↻</span>
           </button>

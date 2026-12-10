@@ -49,7 +49,9 @@ add features without rebuilding the app.
 7. **No console window flashes.** Every child process (CLI reads, PATH lookups) starts
    hidden (`CREATE_NO_WINDOW` on Windows). AgenticOS learned this the hard way.
 8. **No surprise network calls.** The app itself talks only to the CLIs it runs. No
-   telemetry, no update pings unless the owner decides otherwise.
+   telemetry. The one exception, decided by the owner on 2026-12-10: the update check to
+   `api.github.com` and the download of a release the user clicked Update for
+   (`checkUpdates`, can be turned off; see `docs/decisions.md`).
 
 ## Code conventions
 
@@ -103,8 +105,12 @@ and a live AgenticOS are not covered by these commands. They need Windows.
   `YYMMDD.X`; `X` counts merges to that branch on that day from `0`. The shown label is
   `build-YYMMDD.X` on `main`, `dev-YYMMDD.X` on `dev`, the branch name elsewhere. Every
   merge to `dev` or `main` bumps `build` in the merge commit; a merge to `main` is titled
-  `Release build-YYMMDD.X`. Tags are created only by the tag workflow (to be added in
-  stage 1), never by hand. No semver.
+  `Release build-YYMMDD.X`. Tags and GitHub Releases are created only by the release
+  workflow (`.github/workflows/release.yml`, which also attaches the Windows executable),
+  never by hand. No semver.
+- **CI checkout:** `actions/checkout` cannot fetch this SHA-256 repository. Workflows
+  check out with `git init --object-format=sha256` and a fetch; copy that step into new
+  jobs.
 - Wishes and to-dos go only into "Open issues" below. Do not create other tracking files.
 
 ## Plan
@@ -118,6 +124,24 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261210.6` (merged into `main` under the owner's standing "push
+  to main" rule), `claude/release-exe-updates`: **released builds on `main`, source builds elsewhere, update from the
+  widget**. CI checks out the SHA-256 repository itself (every workflow had failed at
+  `actions/checkout`). `release.yml` (replaces `tag.yml`) builds the Windows executable
+  for a `Release build-YYMMDD.X` commit and publishes it with its `.sha256` as the GitHub
+  Release of that name. `Setup.cmd` and `Update-Stable.cmd` on `main` download it into
+  `bin\` (`scripts/get-release.ps1`, no build tools); other branches build and copy to
+  `bin\`; `Start.cmd` runs `bin\`. The widget asks GitHub for a newer build 20 s after
+  start and every 6 h (`checkUpdates`); an **Update** button (⇧) appears before Refresh,
+  in the window header and on the bar, with a soft glow; a release build replaces its own
+  executable and restarts, a source build opens a terminal with `scripts/update.mjs
+  <branch>`. New installs start as the strip above the taskbar. Checked here: `cargo test
+  --workspace` (update parsing, build compare, executable swap), `npm run test:scripts`,
+  typecheck, build, Playwright shots (`update.png`, `update-failed.png`,
+  `bar-update.png`, the strip stays centered), CI checkout on Linux and Windows.
+  **Untested on Windows:** `get-release.ps1`, the new `Setup.cmd`/`Start.cmd`/
+  `Update-Stable.cmd` paths, the self-replace and restart, the terminal update of a
+  source build, and the first real release run (it happens on the merge).
 - `build-261210.5` (merged into `main` under the owner's standing "push to main" rule),
   `claude/strip-app-bar`: the strip above the taskbar is registered as a Windows **app
   bar** (`SHAppBarMessage`), so maximized and snapped windows stop above it like they do
@@ -287,9 +311,10 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Open issues
 
-- **Updates download source and build it.** A separate task will switch the update scripts
-  to prebuilt executables from GitHub Releases; only the source and build steps of
-  `scripts/update.mjs` need replacing.
+- **Release and self-update, live check:** the first `release.yml` run (on the next
+  `Release` commit) must publish the executable; then check on Windows that `Setup.cmd`
+  downloads it, that the Update button appears for an older build and that the swap and
+  restart work. `gh release create --target` with a SHA-256 commit id is untested.
 - **Dollar amounts on a live CLI:** parsers show Codex credits only when a currency is
   present, and they do not show Grok on-demand totals or invent a Claude spend line. The
   field names are still not confirmed on real (anonymized) output. See

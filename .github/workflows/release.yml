@@ -1,0 +1,98 @@
+name: release
+
+# A push to main whose commit is titled `Release build-YYMMDD.X` (the build in
+# config/version.json) becomes the GitHub Release `build-YYMMDD.X`, with the Windows
+# executable and its SHA-256 file attached. Setup.cmd, Update-Stable.cmd and the widget's
+# Update button download from the newest release. Run it by hand to publish a release that
+# a failed run left out.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      # actions/checkout cannot fetch a SHA-256 repository (it creates a SHA-1 one).
+      - name: Check out (SHA-256 repository)
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          git fetch -q --depth=1 origin "+${GITHUB_SHA}:refs/remotes/origin/ci" || git fetch -q --depth=1 origin "+${GITHUB_REF}:refs/remotes/origin/ci"
+          git checkout -q --detach refs/remotes/origin/ci
+      - name: Is this a release commit?
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          subject=$(git log -1 --pretty=%s)
+          build=$(python3 -c 'import json; print(json.load(open("config/version.json"))["build"])')
+          tag="build-${build}"
+          if [ "$subject" != "Release ${tag}" ]; then
+            echo "Not a release commit ($subject). Nothing to publish."
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Publishing $tag."
+
+  windows:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: windows-latest
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - name: Check out (SHA-256 repository)
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          git fetch -q --depth=1 origin "+${GITHUB_SHA}:refs/remotes/origin/ci"
+          git checkout -q --detach refs/remotes/origin/ci
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:scripts
+      - run: cargo test --workspace
+      - name: Build the Windows executable
+        env:
+          # Read by build.rs: this executable updates itself from GitHub Releases.
+          AI_LIMITS_CHANNEL: release
+        run: npm run tauri -- build --no-bundle
+      - name: SHA-256 file
+        shell: bash
+        run: |
+          cd target/release
+          sha256sum ai-limits-desktop-counter.exe | tr -d '*' > ai-limits-desktop-counter.exe.sha256
+          cat ai-limits-desktop-counter.exe.sha256
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" \
+            target/release/ai-limits-desktop-counter.exe \
+            target/release/ai-limits-desktop-counter.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes "Windows build $TAG. Download ai-limits-desktop-counter.exe and run it, or use Setup.cmd from the repository. The widget's Update button installs newer releases."

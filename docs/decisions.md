@@ -266,3 +266,41 @@ notices are not received: the existing 250 ms poll steps the strip behind a full
 window instead, and the band is set again every time the window is placed. A crash can
 leave the space reserved until Explorer drops the dead window; the next start registers
 the strip again. Other systems keep the plain floating strip.
+
+## 2026-12-10: Released Windows builds on main, source builds elsewhere, update from the widget
+
+The owner asked for three things: `main` ships a ready-made executable, `dev` keeps
+building from source as `main` did, and an Update button next to Refresh that appears and
+glows softly when an update exists, so the user decides when to update.
+
+- **CI checkout.** `actions/checkout` creates a SHA-1 repository and cannot fetch this
+  SHA-256 one, so every workflow had failed. Each job now runs `git init
+  --object-format=sha256` and fetches the pushed commit itself.
+- **Releases.** `release.yml` replaces `tag.yml`: a push to `main` whose commit is titled
+  `Release build-YYMMDD.X` (matching `config/version.json`) builds the executable on
+  `windows-latest` with `AI_LIMITS_CHANNEL=release` and creates the GitHub Release
+  `build-YYMMDD.X` (which also creates the tag) with `ai-limits-desktop-counter.exe` and
+  `ai-limits-desktop-counter.exe.sha256`. A portable executable, not the NSIS installer:
+  it can replace itself, and the defaults are embedded, so it needs no other files.
+- **Folder scripts.** `bin\ai-limits-desktop-counter.exe` is the one executable
+  `Start.cmd` runs (older folders fall back to `target\release`). On `main`, `Setup.cmd`
+  and `Update-Stable.cmd` download the newest release with `scripts/get-release.ps1`
+  (PowerShell, SHA-256 check, `bin\release.txt` holds the tag): no Node.js, Rust or C++
+  tools. On any other branch they build as before and copy the result to `bin\`.
+  `Setup.cmd build` forces a source build on `main`.
+- **Update check (rule 8 exception decided by the owner).** The widget asks
+  `api.github.com` 20 s after the start and every 6 hours, unauthenticated (60 requests
+  an hour is plenty). `build.rs` records where the executable came from: a release build
+  compares build numbers with `releases/latest`; a source build compares its commit with
+  its branch (`compare/<commit>...<branch>`, offered only when the branch is ahead, so a
+  local commit is never "updated" away). `checkUpdates` in settings turns it off. A failed
+  check is a log line only (the button simply does not appear); a failed update shows on
+  the button (red, reason in its tooltip) and in the log.
+- **Applying.** Release: download, check SHA-256, rename the running executable to
+  `.old` (Windows allows renaming a running program, not overwriting it), put the new one
+  in place, start it, quit; the next start deletes `.old`. Source: a visible terminal runs
+  `node scripts/update.mjs <branch>` (the same as `Update-Dev.cmd`), which closes, rebuilds
+  and restarts the widget.
+- **Default view.** The strip above the taskbar (`taskbarDock: true`,
+  `taskbarPlace: above-taskbar`) is the default for a new install. The first start copies
+  the defaults into the user's `settings.json`, so later starts keep what the user chose.

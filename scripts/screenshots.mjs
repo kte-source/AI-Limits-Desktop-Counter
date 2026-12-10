@@ -216,6 +216,28 @@ try {
   }
   await page.getByText("not logged in", { exact: false }).first().waitFor();
 
+  // The Update button: only when a newer build exists, next to Refresh, softly glowing.
+  await page.setViewportSize({ width: 1920, height: 32 });
+  await open("?fixture=demo&bar=above-taskbar&update=1");
+  await taskbarBg();
+  await page.getByRole("button", { name: "Update to build-261211.0" }).waitFor();
+  {
+    const line = await page.locator(".bar-line").boundingBox();
+    const middle = (line.x + line.width / 2) - 1920 / 2;
+    if (Math.abs(middle) > 2) throw new Error(`with the Update button the strip's line is ${middle}px off center`);
+  }
+  await page.screenshot({ path: `${out}/bar-update.png` });
+  await page.setViewportSize({ width: 360, height: 460 });
+  await open("?demo=1&layout=compact&autoHeight=0");
+  if (await page.locator(".update-button").count()) throw new Error("the Update button shows without an update");
+  await open("?demo=1&layout=compact&autoHeight=0&update=1");
+  const order = await page.locator(".header-actions button").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")));
+  if (order[0] !== "Update to build-261211.0" || order[1] !== "Refresh") throw new Error(`header buttons are ${order}`);
+  await page.screenshot({ path: `${out}/update.png` });
+  await open("?demo=1&layout=compact&autoHeight=0&update=failed");
+  await page.locator('.update-button[data-failed="true"]').waitFor();
+  await page.screenshot({ path: `${out}/update-failed.png` });
+
   await page.setViewportSize({ width: 900, height: 1100 });
   await open("?view=settings&demo=1");
   await page.getByLabel("Docked bar").selectOption("above-taskbar");

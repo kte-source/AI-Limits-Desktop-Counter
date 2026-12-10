@@ -60,11 +60,23 @@ built-in ones (`compact`, `minimal`). Colors and type live in `src/styles/tokens
 
 ## Install and run (Windows)
 
+The quickest way: download `ai-limits-desktop-counter.exe` from the newest
+[release](https://github.com/kte-source/AI-Limits-Desktop-Counter/releases/latest) and run
+it. It is unsigned, so SmartScreen may ask once ("More info" → "Run anyway").
+
+With the scripts:
+
 1. Download the repository (Code → Download ZIP) and unpack it.
-2. Double-click `Setup.cmd`. It offers to install Node.js, Rust and the C++ build tools
-   through winget when they are missing (if it installs something, close the window and
-   run it again), downloads the dependencies and builds the widget.
+2. Double-click `Setup.cmd`. On `main` (and a ZIP of it) it downloads the released build
+   into `bin\`; nothing else needs to be installed. On any other branch (`dev`, a task
+   branch) it builds from source: it offers to install Node.js, Rust and the C++ build
+   tools through winget when they are missing (if it installs something, close the window
+   and run it again), downloads the dependencies, builds the widget and copies it to
+   `bin\`. `Setup.cmd build` builds from source on `main` too.
 3. Double-click `Start.cmd` to run the widget.
+
+On the first start the widget sits as a strip just above the taskbar. ⇱ turns it into a
+window; from then on it starts the way you left it.
 
 ## Use
 
@@ -74,22 +86,39 @@ built-in ones (`compact`, `minimal`). Colors and type live in `src/styles/tokens
   **Install** and **Log in** open a terminal with the CLI's installer or login.
 - Settings → Window → Dock pins the widget to a screen corner; "Gap from screen edge" is
   the space it keeps from that corner. Dragging the widget sets Dock to Free.
+- ⇧ next to Refresh appears only when an update is available (see Update below).
 - The ⇲ button next to Refresh docks the widget to the taskbar as one line (over the
   taskbar's empty part, or just above it: Settings → Window → Docked bar). Drag the bar
   sideways or pull its ends to fit; ⇱ puts the widget back where it was.
 
 ## Update (Windows)
 
-Updating needs [Git for Windows](https://git-scm.com) (`winget install -e --id Git.Git`).
+When a newer build exists, an **Update** button (⇧) appears next to Refresh and glows
+softly. Nothing is installed until you click it:
 
-- `Update-Stable.cmd` fetches the newest `main` from GitHub and rebuilds the widget.
-- `Update-Dev.cmd` does the same with `dev` (the integration branch, once it exists).
+- A released build downloads the new executable from GitHub, checks its SHA-256, puts it
+  in place of the running one and restarts.
+- A build from source (`dev`, a task branch) opens a terminal that runs the same update as
+  `Update-Dev.cmd`: fetch, rebuild, restart.
+
+The widget asks GitHub (`api.github.com`) 20 seconds after it starts and then every 6
+hours. Settings → Window → **Check for updates** turns this off; then the button never
+shows. The check and its result are in `log.txt`.
+
+The scripts do the same from the folder. Switching branches needs
+[Git for Windows](https://git-scm.com) (`winget install -e --id Git.Git`) and Node.js.
+
+- `Update-Stable.cmd` fetches the newest `main` from GitHub and downloads its released
+  build (no build tools; without Node.js or git it only downloads the release).
+- `Update-Dev.cmd` fetches `dev` (the integration branch, once it exists) and builds it
+  from source.
 - `Update-Test-Branch.cmd` lists the repository's branches (main and dev first; branches
   already merged into them are hidden) and switches this folder to the one you pick, so
   you can try a task branch before it is merged. Run `Update-Stable.cmd` to go back.
 
 The console prints the change, for example `build-261208.3 -> build-261208.4`, or says the
-folder is already at that build. A running widget is closed for the build and started again.
+folder is already at that build. A running widget is closed for the download or build and
+started again.
 A folder unpacked from a ZIP becomes a git clone on the first update. If you changed files
 that belong to the repository, they are saved with `git stash` first (`git stash list`,
 `git stash pop`); your settings live in the app data folder and are never touched. The

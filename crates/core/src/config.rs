@@ -620,8 +620,8 @@ fn hard_settings() -> Settings {
             opacity: 0.92,
             click_through: false,
             show_header: true,
-            taskbar_dock: false,
-            taskbar_place: "on-taskbar".into(),
+            taskbar_dock: true,
+            taskbar_place: "above-taskbar".into(),
             auto_height: true,
         },
         refresh: RefreshSettings {
@@ -647,6 +647,7 @@ fn hard_settings() -> Settings {
             prefer: "stable".into(),
         },
         demo: false,
+        check_updates: true,
     }
 }
 

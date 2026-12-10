@@ -1,18 +1,19 @@
 #!/usr/bin/env node
-// Updates this folder to the newest commit of a GitHub branch and rebuilds the widget.
-// Started by Update-Stable.cmd (main), Update-Dev.cmd (dev) and Update-Test-Branch.cmd
-// (pick any branch). Works in a git clone and in a folder unpacked from a ZIP (it turns
-// the folder into a clone on the first run).
+// Updates this folder to the newest commit of a GitHub branch. On main it then downloads
+// the released Windows build (scripts/get-release.ps1); on any other branch it rebuilds the
+// widget from source and copies it to bin\. Started by Update-Stable.cmd (main),
+// Update-Dev.cmd (dev), Update-Test-Branch.cmd (pick any branch) and the widget's Update
+// button. Works in a git clone and in a folder unpacked from a ZIP (it turns the folder
+// into a clone on the first run).
 //
 // Usage: node scripts/update.mjs <branch> | --choose   [--no-pause]
 //
 // Everything printed here also goes to update.log; the build output goes to build.log.
-// The source step (fetch + checkout) and the build step are separate functions, so a later
-// version can download a prebuilt release instead of building from source.
+// Start.cmd runs bin\<exe>: the downloaded release on main, a copy of the last build elsewhere.
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, createWriteStream, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,6 +22,15 @@ const isWindows = process.platform === "win32";
 export const EXE_NAME = isWindows ? "ai-limits-desktop-counter.exe" : "ai-limits-desktop-counter";
 /** Written next to the executable after a successful build: the commit it was built from. */
 export const BUILT_MARKER = ".built-commit";
+/** Where Start.cmd and the Update button find the widget. */
+export const INSTALL_DIR = "bin";
+/** Written by get-release.ps1 next to a downloaded release: its tag. */
+export const RELEASE_MARKER = "release.txt";
+
+/** main runs the GitHub release; every other branch is built from source. */
+export function usesRelease(branch) {
+  return branch === "main";
+}
 
 /** A failure with a short, user-facing reason. Details are already in the log. */
 export class UpdateError extends Error {}
@@ -113,7 +123,7 @@ export function makeRunner(log) {
 /** Runs a shell command, shows its output live and copies it to `logFile`. Resolves with the exit code. */
 export function runLive(command, { cwd, logFile }) {
   return new Promise((resolve) => {
-    const out = createWriteStream(logFile);
+    const out = logFile ? createWriteStream(logFile) : { write() {}, end: (done) => done() };
     const child = spawn(command, { cwd, shell: true, windowsHide: true });
     const pass = (chunk) => {
       process.stdout.write(chunk);
@@ -129,9 +139,10 @@ export function runLive(command, { cwd, logFile }) {
   });
 }
 
-/** Stops and starts the widget built in this folder. Only on Windows; elsewhere it does nothing. */
-export function windowsWidget(exe, run) {
-  const quoted = exe.replace(/'/g, "''");
+/** Stops the widget started from any of `paths` and starts `paths[0]`. Only on Windows. */
+export function windowsWidget(paths, run) {
+  const exe = paths[0];
+  const list = paths.map((path) => `'${path.replace(/'/g, "''")}'`).join(",");
   const ps = (script) =>
     run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], { allowFail: true });
   return {
@@ -139,7 +150,7 @@ export function windowsWidget(exe, run) {
       if (!isWindows) return false;
       const name = EXE_NAME.replace(/\.exe$/, "");
       const count = ps(
-        `@(Get-Process -Name '${name}' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${quoted}' } | Stop-Process -Force -PassThru).Count`,
+        `@(Get-Process -Name '${name}' -ErrorAction SilentlyContinue | Where-Object { @(${list}) -contains $_.Path } | Stop-Process -Force -PassThru).Count`,
       );
       return Number(count) > 0;
     },
@@ -164,12 +175,14 @@ export async function update({
   run = makeRunner(log),
   install,
   build,
+  fetchRelease,
   widget,
   repoUrl,
 } = {}) {
   const git = (...args) => run("git", args, { cwd: root });
   const exe = join(root, "target", "release", EXE_NAME);
   const marker = join(root, "target", "release", BUILT_MARKER);
+  const installed = join(root, INSTALL_DIR, EXE_NAME);
   install ??= async () => {
     log.say("Installing dependencies (npm ci)…");
     const code = await runLive("npm ci --no-fund --no-audit", { cwd: root, logFile: join(root, "npm.log") });
@@ -181,7 +194,13 @@ export async function update({
     const code = await runLive("npm run tauri -- build --no-bundle", { cwd: root, logFile });
     if (code !== 0) throw new UpdateError(`The build failed (exit code ${code}). Details: ${logFile}`);
   };
-  widget ??= windowsWidget(exe, run);
+  fetchRelease ??= async () => {
+    if (!isWindows) throw new UpdateError("The released build is for Windows. Build from source: Setup.cmd build.");
+    const script = join(root, "scripts", "get-release.ps1");
+    const code = await runLive(`powershell -NoProfile -ExecutionPolicy Bypass -File "${script}"`, { cwd: root });
+    if (code !== 0) throw new UpdateError(`Downloading the release failed. Details: ${log.file}`);
+  };
+  widget ??= windowsWidget([installed, exe], run);
 
   // 1. Git and the repository address.
   if (run("git", ["--version"], { cwd: root, allowFail: true }) === null) {
@@ -237,7 +256,8 @@ export async function update({
   const fromLabel = isClone ? buildLabel(currentBranch, readBuild(root)) : `${buildLabel(null, readBuild(root))} (from a ZIP)`;
   const built = existsSync(marker) ? readFileSync(marker, "utf8").trim() : null;
 
-  if (current === target && currentBranch === branch && built === target && existsSync(exe)) {
+  const release = usesRelease(branch);
+  if (!release && current === target && currentBranch === branch && built === target && existsSync(installed)) {
     log.say(`Already at ${fromLabel} (${target.slice(0, 7)}). Nothing to do.`);
     return { changed: false, from: fromLabel, to: fromLabel };
   }
@@ -266,13 +286,25 @@ export async function update({
   const toLabel = buildLabel(branch, readBuild(root));
   log.say(`${fromLabel} -> ${toLabel} (${target.slice(0, 7)})`);
 
-  // 7. Build step. The widget is closed first because Windows locks a running executable.
+  // 7a. main: the released build (get-release.ps1 says "already at" when it is current,
+  // and closes and restarts a running widget itself).
+  if (release) {
+    await fetchRelease();
+    log.say("Done. Start the widget with Start.cmd.");
+    return { changed: current !== target || currentBranch !== branch, from: fromLabel, to: toLabel, commit: target, stashed, release: true };
+  }
+
+  // 7b. Any other branch: build. The widget is closed first because Windows locks a running executable.
   if (!existsSync(join(root, "node_modules")) || fileHash(join(root, "package-lock.json")) !== lockBefore) await install();
   const wasRunning = widget.stop();
   if (wasRunning) log.say("Closed the running widget for the build.");
   try {
     await build();
     writeFileSync(marker, `${target}\n`);
+    // Start.cmd and the Update button use bin\; a release tag there would be stale now.
+    mkdirSync(dirname(installed), { recursive: true });
+    copyFileSync(exe, installed);
+    rmSync(join(dirname(installed), RELEASE_MARKER), { force: true });
   } finally {
     // Also after a failed build: the previous executable, if any, is still usable.
     if (wasRunning && widget.start()) log.say("Started the widget again.");
