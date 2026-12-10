@@ -24,6 +24,34 @@ export function formatDuration(ms: number): string {
   return `${mins} min`;
 }
 
+/** Short countdown for a meter: "51m", "2h 14m", "3d 6h". */
+export function shortDuration(ms: number): string {
+  const minutes = Math.max(0, Math.ceil(ms / 60000));
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const mins = minutes % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${String(mins).padStart(2, "0")}m`;
+  return `${mins}m`;
+}
+
+/** Milliseconds until a window resets, or null when the source gives no reset time. */
+export function resetMs(resetsAt: string | undefined, asOf: string): number | null {
+  if (!resetsAt) return null;
+  const ms = Date.parse(resetsAt) - Date.parse(asOf);
+  return Number.isNaN(ms) ? null : Math.max(0, ms);
+}
+
+/** A 5h window resets within an hour, a weekly one within a day. */
+export function resetSoon(label: string, ms: number | null, strings: Strings): boolean {
+  if (ms == null) return false;
+  const cut = label.lastIndexOf(" · ");
+  const short = shortWindowLabel(cut >= 0 ? label.slice(cut + 3) : label, strings);
+  if (short === strings.window5h) return ms < 3_600_000;
+  if (short === strings.windowWeek) return ms < 86_400_000;
+  return false;
+}
+
 export function resetsIn(resetsAt: string | undefined, asOf: string, strings: Strings): string {
   if (!resetsAt) return "";
   const ms = Date.parse(resetsAt) - Date.parse(asOf);

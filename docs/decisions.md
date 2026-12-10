@@ -313,3 +313,14 @@ git history and in the sections above, and everything untested is in
 `docs/windows-checklist.md`. Merged task branches may be deleted from GitHub (the owner
 approved it for the 18 merged branches on this date). The README puts install, use and
 update first and building from source under Develop.
+
+## 2026-12-10: Time to reset on every meter
+
+The owner asked for the time to reset on the bars. Undocked (compact) meters are 14px
+instead of 6px and carry the countdown inside them. For the docked bar the owner compared
+two mockups, a pulsing mark on the meter when a reset is near (A) and the countdown above
+a lowered meter (B), and picked B. "Near" is under an hour for a 5h window and under a day
+for a weekly one; other windows are never marked. The countdown is measured from the
+snapshot's `asOf`, like the tooltip, so it moves with each refresh. The demo fixture's
+OpenAI week resets in 17 h so the screenshots show a near reset.
+

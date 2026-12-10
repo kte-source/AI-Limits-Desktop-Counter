@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Strings } from "../locale/en";
-import { formatClock, formatMoney, groupWindows, isLow, issueText, leftPercent, moneyLeft, resetsIn } from "../format";
+import { formatClock, formatMoney, groupWindows, isLow, issueText, leftPercent, moneyLeft, resetMs, resetSoon, resetsIn, shortDuration } from "../format";
 import type { ProviderSnapshot, WindowReading } from "../types";
 
 type Layout = "compact" | "minimal";
@@ -183,6 +183,7 @@ function CompactWindow({ window, label, threshold, asOf, strings }: WindowProps)
   const left = leftPercent(window.used);
   const low = isLow(window.used, threshold);
   const reset = resetsIn(window.resetsAt, asOf, strings);
+  const ms = resetMs(window.resetsAt, asOf);
   return (
     <div className="compact-window" data-window={window.id}>
       <span className="window-label" title={window.label}>
@@ -190,6 +191,11 @@ function CompactWindow({ window, label, threshold, asOf, strings }: WindowProps)
       </span>
       <div className="plasma tip" data-tip={reset}>
         <span style={{ width: `${left}%` }} />
+        {ms == null ? null : (
+          <em className="meter-reset" data-soon={resetSoon(window.label, ms, strings) ? "true" : "false"} aria-label={reset}>
+            ↻ {shortDuration(ms)}
+          </em>
+        )}
       </div>
       <span className={low ? "figure running" : "figure"} aria-label={strings.percentLeft(left, window.label)}>
         {left}%
