@@ -21,6 +21,7 @@
     "allow-run-provider-setup",
     "allow-drag-bar",
     "allow-fit-height",
-    "allow-hide-widget"
+    "allow-hide-widget",
+    "allow-apply-update"
   ]
 }

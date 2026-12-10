@@ -270,6 +270,24 @@ html[data-view="settings"] {
 @keyframes spin { to { transform: rotate(360deg); } }
 [data-motion="off"] .spin { animation: none; }
 
+/* Update button: shown only when a newer build exists, with a soft breathing glow. */
+.update-button {
+  color: rgb(var(--accent-rgb));
+  border-color: var(--line-strong);
+  background: rgba(var(--accent-rgb), 0.1);
+  animation: update-glow 2.8s ease-in-out infinite;
+}
+.update-button:hover { background: rgba(var(--accent-rgb), 0.2); }
+.update-button[data-busy="true"] { animation: none; opacity: 0.6; cursor: progress; }
+.update-button[data-busy="true"] .update-icon { animation: spin 1.2s linear infinite; }
+.update-button[data-failed="true"] { color: var(--st-critical); border-color: currentColor; animation: none; }
+@keyframes update-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
+  50% { box-shadow: 0 0 8px 1px rgba(var(--accent-rgb), 0.45); }
+}
+[data-motion="calm"] .update-button { animation-duration: 5s; }
+[data-motion="off"] .update-button { animation: none; box-shadow: 0 0 6px 0 rgba(var(--accent-rgb), 0.35); }
+
 .tip { position: relative; }
 .tip:hover::after {
   content: attr(data-tip);

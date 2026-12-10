@@ -74,6 +74,8 @@ export interface Settings {
   providers: string[];
   bridge: BridgeSettings;
   demo: boolean;
+  /** Ask GitHub for a newer build; the Update button needs it. */
+  checkUpdates: boolean;
 }
 
 export interface Theme {
@@ -125,6 +127,18 @@ export interface Snapshot {
   demo: boolean;
   asOf: string;
   source: "demo" | "bridge" | "none" | string;
+  update: UpdateInfo;
+}
+
+export interface UpdateInfo {
+  /** A newer build is there: the Update button shows. */
+  available: boolean;
+  /** e.g. `build-261210.6` or `dev-261210.1 · 1a2b3c4`. */
+  label?: string | null;
+  /** `release` (download) or `source` (fetch and build). */
+  kind?: "release" | "source" | null;
+  busy: boolean;
+  error?: string | null;
 }
 
 export type ResizeEdge = "North" | "South" | "East" | "West" | "NorthEast" | "NorthWest" | "SouthEast" | "SouthWest";
@@ -138,6 +152,8 @@ export interface Model {
   desktop: boolean;
   updateSettings: (settings: Settings) => void;
   refresh: () => void;
+  /** The Update button: installs the newer build the backend found. */
+  applyUpdate: () => void;
   refreshProvider: (id: string) => void;
   openConfig: () => void;
   openLog: () => void;

@@ -44,8 +44,8 @@ committed.
     "opacity": 0.9,
     "clickThrough": false,
     "showHeader": true,
-    "taskbarDock": false,
-    "taskbarPlace": "on-taskbar",
+    "taskbarDock": true,
+    "taskbarPlace": "above-taskbar",
     "autoHeight": true
   },
   "refresh": { "enabled": true, "intervalMinutes": 15, "onStart": true, "startRetriesMinutes": [1, 3] },

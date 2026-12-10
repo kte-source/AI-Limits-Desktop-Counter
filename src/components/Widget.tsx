@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { UpdateButton } from "./UpdateButton";
 import type { Strings } from "../locale/en";
 import { formatClock } from "../format";
 import type { Model, ResizeEdge } from "../types";
@@ -162,6 +163,7 @@ export function Widget({ model, strings, preview }: Props) {
                 ) : null}
               </div>
               <div className="header-actions">
+                <UpdateButton snapshot={snapshot} model={model} />
                 <button className="icon-button" type="button" aria-label={strings.refresh} title={strings.refresh} onClick={model.refresh}>
                   <span className="spin">↻</span>
                 </button>

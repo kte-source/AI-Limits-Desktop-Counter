@@ -97,7 +97,7 @@ fn default_true() -> bool {
 }
 
 fn default_taskbar_place() -> String {
-    "on-taskbar".into()
+    "above-taskbar".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -130,6 +130,9 @@ pub struct Settings {
     pub providers: Vec<String>,
     pub bridge: BridgeSettings,
     pub demo: bool,
+    /// Ask GitHub for a newer build (start + every 6 hours). The Update button needs it.
+    #[serde(default = "default_true")]
+    pub check_updates: bool,
 }
 
 impl Settings {
@@ -142,6 +145,7 @@ impl Settings {
             "window.taskbarDock" => self.window.taskbar_dock,
             "window.autoHeight" => self.window.auto_height,
             "refresh.enabled" => self.refresh.enabled,
+            "checkUpdates" => self.check_updates,
             "refresh.onStart" => self.refresh.on_start,
             "startWithWindows" => self.start_with_windows,
             "bridge.enabled" => self.bridge.enabled,
@@ -159,6 +163,7 @@ impl Settings {
             "window.taskbarDock" => self.window.taskbar_dock = value,
             "window.autoHeight" => self.window.auto_height = value,
             "refresh.enabled" => self.refresh.enabled = value,
+            "checkUpdates" => self.check_updates = value,
             "refresh.onStart" => self.refresh.on_start = value,
             "startWithWindows" => self.start_with_windows = value,
             "bridge.enabled" => self.bridge.enabled = value,
@@ -427,6 +432,9 @@ pub struct Snapshot {
     pub as_of: String,
     /// `demo`, `bridge` or `none`.
     pub source: String,
+    /// A newer build and the Update button's state.
+    #[serde(default)]
+    pub update: crate::update::UpdateInfo,
 }
 
 /// Drop anything that must never reach the log or the UI.

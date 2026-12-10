@@ -11,7 +11,7 @@ import moneyFile from "../config/fixtures/money.json";
 import errorFile from "../config/fixtures/error.json";
 import nodataFile from "../config/fixtures/nodata.json";
 import { en } from "./locale/en";
-import type { Model, ProviderSnapshot, Settings, Snapshot, Theme } from "./types";
+import type { Model, ProviderSnapshot, Settings, Snapshot, Theme, UpdateInfo } from "./types";
 
 const BUILTIN_THEMES: Theme[] = [
   { id: "reactor", name: "Reactor", tokens: [] },
@@ -54,7 +54,19 @@ function themes(): Theme[] {
   return [...BUILTIN_THEMES, extra];
 }
 
-function browserSnapshot(settings: Settings, fixtureName: string | null): Snapshot {
+/** `?update=1` previews the Update button, `?update=failed` its failed state. */
+function browserUpdate(param: string | null): UpdateInfo {
+  if (!param) return { available: false, busy: false };
+  return {
+    available: true,
+    label: "build-261211.0",
+    kind: "release",
+    busy: param === "busy",
+    error: param === "failed" ? "download failed: connection reset" : null,
+  };
+}
+
+function browserSnapshot(settings: Settings, fixtureName: string | null, update: string | null): Snapshot {
   const fixture = fixtureName ? FIXTURES[fixtureName] : settings.demo ? FIXTURES.demo : null;
   const providers = fixture
     ? settings.providers.flatMap((id) => fixture.providers.filter((provider) => provider.id === id))
@@ -93,6 +105,7 @@ function browserSnapshot(settings: Settings, fixtureName: string | null): Snapsh
     demo: Boolean(fixture),
     asOf: fixture?.asOf ?? new Date().toISOString(),
     source: fixture ? "demo" : "none",
+    update: browserUpdate(update),
   };
 }
 
@@ -120,11 +133,15 @@ function useBrowserModel(active: boolean): Model {
     if (theme) settings.theme = theme;
     if (motion === "full" || motion === "calm" || motion === "off") settings.motion = motion;
     if (params.get("autoHeight") === "0") settings.window = { ...settings.window, autoHeight: false };
+    // The shipped default is the strip above the taskbar; the preview shows the window
+    // unless `bar` asks for the bar, so each look has its own URL.
     const bar = params.get("bar");
-    if (bar === "on-taskbar" || bar === "above-taskbar") {
-      settings.window = { ...settings.window, taskbarDock: true, taskbarPlace: bar };
-    }
-    return { settings, fixture: fixture ?? (settings.demo ? "demo" : null) };
+    settings.window =
+      bar === "on-taskbar" || bar === "above-taskbar"
+        ? { ...settings.window, taskbarDock: true, taskbarPlace: bar }
+        : { ...settings.window, taskbarDock: false };
+    const update = params.get("update");
+    return { settings, fixture: fixture ?? (settings.demo ? "demo" : null), update };
   }, []);
   const [settings, setSettings] = useState<Settings>(initial.settings);
   const [refreshing, setRefreshing] = useState(false);
@@ -132,8 +149,8 @@ function useBrowserModel(active: boolean): Model {
 
   const fixtureName = initial.fixture && settings.demo ? initial.fixture : settings.demo ? "demo" : null;
   const snapshot = useMemo(
-    () => (active ? browserSnapshot(settings, fixtureName) : null),
-    [active, settings, fixtureName],
+    () => (active ? browserSnapshot(settings, fixtureName, initial.update) : null),
+    [active, settings, fixtureName, initial.update],
   );
 
   return {
@@ -156,6 +173,7 @@ function useBrowserModel(active: boolean): Model {
       setRefreshing(true);
       window.setTimeout(() => setRefreshing(false), 400);
     },
+    applyUpdate: () => setNote("desktop"),
     openConfig: () => setNote("desktop"),
     openLog: () => setNote("desktop"),
     reloadConfig: () => setNote(null),
@@ -296,6 +314,10 @@ function useDesktopModel(active: boolean): Model {
       if (!active) return;
       setRefreshing(true);
       void command("refresh_provider", { id }).finally(() => setRefreshing(false));
+    },
+    applyUpdate: () => {
+      if (!active) return;
+      void command("apply_update");
     },
     openConfig: () => {
       void command("open_config_folder");

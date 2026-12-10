@@ -277,6 +277,8 @@ export function Settings({ model, strings }: Props) {
         <p className="help muted foot">{strings.taskbarPlaceHelp}</p>
         <Toggle label={strings.startWithWindows} checked={settings.startWithWindows} onChange={(startWithWindows) => update({ ...settings, startWithWindows })} />
         <p className="help muted foot">{strings.startWithWindowsNote}</p>
+        <Toggle label={strings.checkUpdates} checked={settings.checkUpdates !== false} onChange={(checkUpdates) => update({ ...settings, checkUpdates })} />
+        <p className="help muted foot">{strings.checkUpdatesHint}</p>
       </section>
 
       <section className="group">

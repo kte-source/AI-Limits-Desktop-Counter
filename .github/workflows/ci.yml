@@ -8,7 +8,15 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout cannot fetch a SHA-256 repository (it creates a SHA-1 one).
+      - name: Check out (SHA-256 repository)
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          git fetch -q --depth=1 origin "+${GITHUB_SHA}:refs/remotes/origin/ci" || git fetch -q --depth=1 origin "+${GITHUB_REF}:refs/remotes/origin/ci"
+          git checkout -q --detach refs/remotes/origin/ci
+          git log -1 --format='%H %s'
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:
@@ -29,7 +37,15 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout cannot fetch a SHA-256 repository (it creates a SHA-1 one).
+      - name: Check out (SHA-256 repository)
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          git fetch -q --depth=1 origin "+${GITHUB_SHA}:refs/remotes/origin/ci" || git fetch -q --depth=1 origin "+${GITHUB_REF}:refs/remotes/origin/ci"
+          git checkout -q --detach refs/remotes/origin/ci
+          git log -1 --format='%H %s'
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:
@@ -39,5 +55,10 @@ jobs:
       - run: npm run test:scripts
       - run: npm run build
       - run: cargo test --workspace
-      - name: Build the Windows binary
-        run: cargo build --release -p ai-limits-desktop-counter
+      - name: Build the Windows executable
+        run: npm run tauri -- build --no-bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-limits-desktop-counter-${{ github.sha }}
+          path: target/release/ai-limits-desktop-counter.exe
+          retention-days: 7

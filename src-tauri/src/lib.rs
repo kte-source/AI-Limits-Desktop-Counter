@@ -17,7 +17,8 @@ use ai_limits_core::{
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
     BarPlace, BarSpot, BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
-    Snapshot, TrayItem,
+    Snapshot, TrayItem, channel_from, check_update, download_release, remove_leftovers, source_root,
+    swap_executable, Channel, Found, UpdateInfo,
 };
 use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
@@ -67,6 +68,14 @@ struct Host {
     cli: Mutex<Vec<CacheRow>>,
     /// Serializes CLI reads without blocking a snapshot paint.
     cli_gate: Mutex<()>,
+    /// The last update check and what it found.
+    update: Mutex<UpdateState>,
+}
+
+#[derive(Default)]
+struct UpdateState {
+    info: UpdateInfo,
+    found: Option<Found>,
 }
 
 enum Refresh {
@@ -246,6 +255,7 @@ impl Host {
             Utc::now(),
         );
         snapshot.notices.extend(model.extra_notices.iter().cloned());
+        snapshot.update = lock(&self.update).info.clone();
         snapshot
     }
 
@@ -498,6 +508,144 @@ impl Host {
         }
         model.config = loaded;
         model.stamp = dir_stamp(&self.user);
+    }
+}
+
+/// Where this executable came from (set by build.rs).
+fn build_channel() -> Channel {
+    channel_from(
+        env!("AI_LIMITS_BUILT_CHANNEL"),
+        env!("AI_LIMITS_BUILT_BRANCH"),
+        env!("AI_LIMITS_BUILT_COMMIT"),
+    )
+}
+
+const UPDATE_FIRST_CHECK: std::time::Duration = std::time::Duration::from_secs(20);
+const UPDATE_EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
+const UPDATE_RETRY: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// Asks GitHub for a newer build 20 s after the start and then every 6 hours, while
+/// `checkUpdates` is on. The answer only shows the Update button; nothing is installed
+/// until the user presses it.
+fn watch_updates(app: AppHandle, host: std::sync::Arc<Host>) {
+    let channel = build_channel();
+    log_line(&host.user, &format!("update channel: {}", describe_channel(&channel)));
+    if channel == Channel::Unknown {
+        return;
+    }
+    std::thread::spawn(move || {
+        let mut next = std::time::Instant::now() + UPDATE_FIRST_CHECK;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            if std::time::Instant::now() < next || lock(&host.update).info.busy {
+                continue;
+            }
+            if !lock(&host.model).config.settings.check_updates {
+                next = std::time::Instant::now() + UPDATE_RETRY;
+                continue;
+            }
+            let own = lock(&host.model).version.clone();
+            let result = check_update(&channel, &own);
+            let ok = result.is_ok();
+            let changed = {
+                let mut state = lock(&host.update);
+                let before = state.info.clone();
+                match result {
+                    Ok(found) => {
+                        state.info.available = found.is_some();
+                        state.info.label = found.as_ref().map(|item| item.label().to_string());
+                        state.info.kind = found.as_ref().map(|item| item.kind().to_string());
+                        state.info.error = None;
+                        state.found = found;
+                    }
+                    Err(err) => {
+                        log_line(&host.user, &format!("update check failed: {err}"));
+                        // A failed check keeps an update found earlier; the error stays in the log.
+                    }
+                }
+                state.info != before
+            };
+            if changed {
+                if let Some(label) = lock(&host.update).info.label.clone() {
+                    log_line(&host.user, &format!("update available: {label}"));
+                }
+                emit(&app, &host.assemble());
+            }
+            next = std::time::Instant::now() + if ok { UPDATE_EVERY } else { UPDATE_RETRY };
+        }
+    });
+}
+
+fn describe_channel(channel: &Channel) -> String {
+    match channel {
+        Channel::Release => "GitHub releases".into(),
+        Channel::Source { branch, commit } => {
+            format!("source, branch {branch} at {}", commit.chars().take(7).collect::<String>())
+        }
+        Channel::Unknown => "none (built without git information, no update check)".into(),
+    }
+}
+
+/// The Update button. A release build downloads the new executable, checks its SHA-256,
+/// puts it in place of the running one and restarts. A build from source opens a visible
+/// terminal with `scripts/update.mjs <branch>`, which fetches, rebuilds and restarts.
+#[tauri::command(async)]
+fn apply_update(app: AppHandle, host: State<std::sync::Arc<Host>>) -> Result<Snapshot, String> {
+    let host = host.inner().clone();
+    let found = {
+        let mut state = lock(&host.update);
+        if state.info.busy {
+            return Err("An update is already running.".into());
+        }
+        let Some(found) = state.found.clone() else {
+            return Err("No update is available.".into());
+        };
+        state.info.busy = true;
+        state.info.error = None;
+        found
+    };
+    emit(&app, &host.assemble());
+    log_line(&host.user, &format!("update: installing {}", found.label()));
+    let result = install_update(&app, &host, &found);
+    let mut state = lock(&host.update);
+    state.info.busy = false;
+    if let Err(err) = &result {
+        log_line(&host.user, &format!("update failed: {err}"));
+        state.info.error = Some(err.clone());
+    }
+    drop(state);
+    let snapshot = host.assemble();
+    emit(&app, &snapshot);
+    result.map(|_| snapshot)
+}
+
+fn install_update(app: &AppHandle, host: &std::sync::Arc<Host>, found: &Found) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|err| format!("the program's own path is unknown: {err}"))?;
+    match found {
+        Found::Release { exe_url, sha_url, .. } => {
+            let bytes = download_release(exe_url, sha_url)?;
+            swap_executable(&exe, &bytes)?;
+            log_line(&host.user, &format!("update: {} is in place, restarting", found.label()));
+            release_space(host);
+            std::process::Command::new(&exe)
+                .spawn()
+                .map_err(|err| format!("the new version is installed but did not start: {err}. Start it again by hand."))?;
+            app.exit(0);
+            Ok(())
+        }
+        Found::Source { branch, .. } => {
+            refresh_registry_path();
+            let root = source_root(&exe).ok_or("the source folder with scripts/update.mjs was not found")?;
+            let node = locate_program("node", &[]).ok_or("Node.js was not found. Install it, then try again.")?;
+            let script = root.join("scripts").join("update.mjs");
+            log_line(&host.user, &format!("update: {} {} {branch}", node.display(), script.display()));
+            open_terminal(
+                "Update AI Limits",
+                &node.display().to_string(),
+                &[script.display().to_string(), branch.clone()],
+                &[],
+            )
+        }
     }
 }
 
@@ -1923,6 +2071,7 @@ pub fn run() {
                 app_bar: Mutex::new(None),
                 cli: Mutex::new(cli),
                 cli_gate: Mutex::new(()),
+                update: Mutex::new(UpdateState::default()),
             });
             apply_startup(&user, lock(&host.model).config.settings.start_with_windows);
             app.manage(host.clone());
@@ -1935,6 +2084,12 @@ pub fn run() {
             keep_bar_on_taskbar(app.handle().clone(), host.clone());
             let app_handle = app.handle().clone();
             log_line(&user, &format!("started, build {}", lock(&host.model).version));
+            if let Ok(exe) = std::env::current_exe() {
+                for path in remove_leftovers(&exe) {
+                    log_line(&user, &format!("update: removed {}", path.display()));
+                }
+            }
+            watch_updates(app.handle().clone(), host.clone());
             std::thread::spawn(move || {
                 let mut first = true;
                 loop {
@@ -1975,7 +2130,8 @@ pub fn run() {
             run_provider_setup,
             drag_bar,
             fit_height,
-            hide_widget
+            hide_widget,
+            apply_update
         ])
         .build(tauri::generate_context!())
         .expect("the widget failed to start")
