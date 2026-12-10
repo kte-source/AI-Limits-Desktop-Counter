@@ -223,6 +223,10 @@ impl CodexState {
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             return Converse::Wait;
         };
+        // Requests and notifications from the server carry `method`; only answers count.
+        if value.get("method").is_some() {
+            return Converse::Wait;
+        }
         if self.phase == 1 && value.get("id").and_then(Value::as_i64) == Some(1) {
             if let Some(message) = rpc_error(&value) {
                 self.parsed = login_or_message(&message);
@@ -345,6 +349,10 @@ impl GrokState {
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             return Converse::Wait;
         };
+        // Requests and notifications from the server carry `method`; only answers count.
+        if value.get("method").is_some() {
+            return Converse::Wait;
+        }
         let id = value.get("id").and_then(Value::as_i64);
         if self.phase == 1 && id == Some(1) {
             if let Some(message) = rpc_error(&value) {

@@ -11,20 +11,11 @@ pub fn find_program(
     exists: impl Fn(&Path) -> bool,
     env_var: impl Fn(&str) -> Option<String>,
 ) -> Option<PathBuf> {
-    let expanded_extra: Vec<String> = extra.iter().map(|entry| expand(entry, &env_var)).collect();
     let names = candidate_names(program, pathext, windows);
-    for dir in &expanded_extra {
-        // An entry may name the program file itself (`%USERPROFILE%\.local\bin\claude.exe`).
-        let as_file = Path::new(dir);
-        if as_file.file_stem().and_then(|stem| stem.to_str()).is_some_and(|stem| stem.eq_ignore_ascii_case(program))
-            && exists(as_file)
-        {
-            return Some(as_file.to_path_buf());
-        }
-        if let Some(found) = look_in(Path::new(dir), &names, &exists) {
-            return Some(found);
-        }
-    }
+    // Same order as AgenticOS: the bare command on PATH first, then the provider's paths.
+    // On Windows a real executable (`.exe`, `.com`) anywhere on PATH wins over a `.cmd`
+    // shim: AgenticOS spawns the bare name, which only ever starts an executable, and a
+    // same-named npm shim can be a different tool (an old `grok.cmd` has no billing call).
     let expanded_program = expand(program, &env_var);
     if expanded_program.contains('\\') || expanded_program.contains('/') {
         for name in candidate_names(&expanded_program, pathext, windows) {
@@ -35,9 +26,43 @@ pub fn find_program(
         }
         return None;
     }
-    for dir in path_env.split(if windows { ';' } else { ':' }) {
-        if dir.is_empty() {
-            continue;
+    let dirs: Vec<&str> = path_env
+        .split(if windows { ';' } else { ':' })
+        .filter(|dir| !dir.is_empty())
+        .collect();
+    if windows {
+        let binaries: Vec<String> = names
+            .iter()
+            .filter(|name| {
+                let lower = name.to_ascii_lowercase();
+                lower.ends_with(".exe") || lower.ends_with(".com")
+            })
+            .cloned()
+            .collect();
+        for dir in &dirs {
+            if let Some(found) = look_in(Path::new(dir), &binaries, &exists) {
+                return Some(found);
+            }
+        }
+    }
+    for dir in &dirs {
+        if let Some(found) = look_in(Path::new(dir), &names, &exists) {
+            return Some(found);
+        }
+    }
+    let mut expanded_extra: Vec<String> = extra.iter().map(|entry| expand(entry, &env_var)).collect();
+    // Named shims go after named executables, for the same reason as on PATH.
+    expanded_extra.sort_by_key(|entry| {
+        let lower = entry.to_ascii_lowercase();
+        lower.ends_with(".cmd") || lower.ends_with(".bat")
+    });
+    for dir in &expanded_extra {
+        // An entry may name the program file itself (`%USERPROFILE%\.local\bin\claude.exe`).
+        let as_file = Path::new(dir);
+        if as_file.file_stem().and_then(|stem| stem.to_str()).is_some_and(|stem| stem.eq_ignore_ascii_case(program))
+            && exists(as_file)
+        {
+            return Some(as_file.to_path_buf());
         }
         if let Some(found) = look_in(Path::new(dir), &names, &exists) {
             return Some(found);
@@ -182,5 +207,41 @@ mod tests {
             |_| None,
         );
         assert_eq!(found, Some(PathBuf::from("/opt/bin/agy")));
+    }
+
+    #[test]
+    fn an_executable_on_path_wins_over_shims_like_in_agenticos() {
+        // An npm `grok.cmd` (another tool) earlier on PATH and in the extra paths must not
+        // shadow the real `grok.exe`.
+        let npm = PathBuf::from("npm");
+        let real = PathBuf::from("grokbin");
+        let shim = npm.join("grok.cmd");
+        let exe = real.join("grok.exe");
+        let present = HashSet::from([shim.clone(), exe.clone()]);
+        let found = find_program(
+            "grok",
+            &[shim.display().to_string()],
+            "npm;grokbin",
+            ".com;.exe;.bat;.cmd",
+            true,
+            |path| present.contains(path),
+            |_| None,
+        );
+        assert_eq!(found, Some(exe));
+    }
+
+    #[test]
+    fn path_comes_before_the_extra_paths() {
+        let present = HashSet::from([PathBuf::from("/opt/bin/grok"), PathBuf::from("/extra/grok")]);
+        let found = find_program(
+            "grok",
+            &["/extra".to_string()],
+            "/opt/bin",
+            "",
+            false,
+            |path| present.contains(path),
+            |_| None,
+        );
+        assert_eq!(found, Some(PathBuf::from("/opt/bin/grok")));
     }
 }

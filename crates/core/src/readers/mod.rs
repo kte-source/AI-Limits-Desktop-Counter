@@ -177,7 +177,12 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
         }
     };
     let parsed = fold_process(parsed, &output);
-    let log = format!("stdout:\n{}\nstderr:\n{}", output.stdout, output.stderr);
+    let log = format!(
+        "program: {}\nstdout:\n{}\nstderr:\n{}",
+        found.display(),
+        output.stdout,
+        output.stderr
+    );
     report(provider, parsed, &log, now)
 }
 
@@ -288,9 +293,9 @@ fn builtin_paths(reader: &str) -> &'static [&'static str] {
         "builtin:codex" => &[r"%APPDATA%\npm\codex.cmd"],
         "builtin:antigravity" => &[r"%LOCALAPPDATA%\Programs\Antigravity\bin\agy.cmd"],
         "builtin:grok" => &[
-            r"%APPDATA%\npm\grok.cmd",
-            r"%USERPROFILE%\.local\bin\grok.exe",
             r"%USERPROFILE%\.grok\bin\grok.exe",
+            r"%USERPROFILE%\.local\bin\grok.exe",
+            r"%APPDATA%\npm\grok.cmd",
         ],
         _ => &[],
     }

@@ -124,6 +124,13 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `dev-261210.2` (merged into `dev` at the owner's request), `claude/project-thread-rtyki5-3`:
+  CLIs are found like AgenticOS finds them (an executable on `PATH` first, then the
+  provider's paths, shims last), so a same-named npm `grok.cmd` no longer shadows the
+  real `grok.exe`; the log names the program each read ran; the bar countdown is a brighter
+  grey (`--text-2`). Checked here: `cargo test --workspace`, typecheck, build, Playwright
+  shots, Windows CI. **Untested on Windows:** which `grok` the owner's machine has, and
+  the live Grok read.
 - `dev-261210.1` (merged into `dev` at the owner's request), `claude/project-thread-rtyki5-2`:
   Grok goes on to `_x.ai/billing` when `authenticate` is "Method not found" (newer CLIs),
   and errors name the failed call; every provider lists 5h before Week (Antigravity listed
