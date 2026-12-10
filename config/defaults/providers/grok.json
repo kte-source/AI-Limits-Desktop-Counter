@@ -8,9 +8,9 @@
   "command": {
     "program": "grok",
     "paths": [
-      "%APPDATA%\\npm\\grok.cmd",
+      "%USERPROFILE%\\.grok\\bin\\grok.exe",
       "%USERPROFILE%\\.local\\bin\\grok.exe",
-      "%USERPROFILE%\\.grok\\bin\\grok.exe"
+      "%APPDATA%\\npm\\grok.cmd"
     ],
     "env": {}
   },

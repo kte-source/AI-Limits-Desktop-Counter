@@ -361,3 +361,18 @@ provider's windows and each model group by span, whatever the source.
 The countdown on the docked bar was 9px in the dimmest text color; it is now 10.5px in
 the main text color, and the one inside compact meters is 10.5px as well.
 
+## 2026-12-10: Find CLIs the way AgenticOS does
+
+The owner's Grok still failed in the widget ("no `_x.ai/billing`") while AgenticOS read it.
+AgenticOS spawns the bare command, which on Windows only starts an executable found on
+`PATH`, and checks its listed paths only after that. The widget checked the provider's
+paths first, and the first Grok path was `%APPDATA%\npm\grok.cmd`, an npm shim that can be
+another tool with the same name. Program lookup now goes: `PATH` executables (`.exe`,
+`.com`), then any `PATH` match, then the provider's paths with named shims after named
+executables. Grok's paths list the installer's `grok.exe` locations before the npm shim.
+The log line of every read starts with the program path it ran, and messages the server
+sends on its own (`method` set) no longer count as answers.
+
+The docked bar's countdown is `--text-2` (a brighter grey than the old `--text-3`, not
+white) at weight 500, as the owner asked.
+

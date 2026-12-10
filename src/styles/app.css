@@ -377,9 +377,9 @@ button { cursor: pointer; }
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-style: normal;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
-  color: var(--text-1);
+  color: var(--text-2);
   white-space: nowrap;
 }
 .bar-window[data-soon="true"] .bar-reset { color: rgb(var(--accent-rgb)); font-weight: 700; }
