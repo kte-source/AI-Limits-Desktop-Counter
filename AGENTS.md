@@ -124,6 +124,12 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `dev-261210.1` (merged into `dev` at the owner's request), `claude/project-thread-rtyki5-2`:
+  Grok goes on to `_x.ai/billing` when `authenticate` is "Method not found" (newer CLIs),
+  and errors name the failed call; every provider lists 5h before Week (Antigravity listed
+  Week first); the reset countdowns are larger and brighter. Checked here: `cargo test
+  --workspace`, typecheck, build, Playwright shots, Windows CI. **Untested on Windows:** a
+  live Grok read with the owner's CLI version.
 - `dev-261210.0` (merged into `dev` at the owner's request), `claude/project-thread-rtyki5`: **limits read
   without AgenticOS**, the way AgenticOS reads them. `.cmd` shims (npm `codex.cmd`,
   `agy.cmd`) start again (the `cmd.exe` line goes raw); the Codex and Grok JSON-RPC
