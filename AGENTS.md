@@ -124,6 +124,33 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261210.9` (released to `main` at the owner's request): `dev-261210.0` to
+  `dev-261210.2` below. The owner confirmed on Windows that the limits now read without
+  AgenticOS; Grok shows the weekly window and a subscription notice from its own CLI.
+- `dev-261210.2` (merged into `dev` at the owner's request), `claude/project-thread-rtyki5-3`:
+  CLIs are found like AgenticOS finds them (an executable on `PATH` first, then the
+  provider's paths, shims last), so a same-named npm `grok.cmd` no longer shadows the
+  real `grok.exe`; the log names the program each read ran; the bar countdown is a brighter
+  grey (`--text-2`). Checked here: `cargo test --workspace`, typecheck, build, Playwright
+  shots, Windows CI. **Untested on Windows:** which `grok` the owner's machine has, and
+  the live Grok read.
+- `dev-261210.1` (merged into `dev` at the owner's request), `claude/project-thread-rtyki5-2`:
+  Grok goes on to `_x.ai/billing` when `authenticate` is "Method not found" (newer CLIs),
+  and errors name the failed call; every provider lists 5h before Week (Antigravity listed
+  Week first); the reset countdowns are larger and brighter. Checked here: `cargo test
+  --workspace`, typecheck, build, Playwright shots, Windows CI. **Untested on Windows:** a
+  live Grok read with the owner's CLI version.
+- `dev-261210.0` (merged into `dev` at the owner's request), `claude/project-thread-rtyki5`: **limits read
+  without AgenticOS**, the way AgenticOS reads them. `.cmd` shims (npm `codex.cmd`,
+  `agy.cmd`) start again (the `cmd.exe` line goes raw); the Codex and Grok JSON-RPC
+  servers are closed and stopped after their answer (the first such read used to hang
+  and block every later read and Check now); Grok sends `protocolVersion` and
+  `authenticate` with `methodId`; the readers also search AgenticOS's install paths; Check
+  now is always in a provider's setup panel and says what the read found. Checked here:
+  `cargo test --workspace` (new: a server that never exits is stopped, Grok handshake,
+  raw shim line), typecheck, build, Playwright shots (`provider-setup-check.png`), Windows
+  CI. **Untested on Windows:** live reads of Codex, Grok, Antigravity and Claude Code, the
+  `taskkill /T` stop, and no console flash from the shims.
 - `build-261210.8` (merged into `main` at the owner's request), `claude/project-thread-klgjjc`: **time to reset on the meters**. Undocked compact meters
   are 14px and show the countdown inside (`↻ 2h 14m`); the docked bar shows it above a
   lowered meter (the owner picked this over a pulsing mark). A 5h reset under an hour and

@@ -324,3 +324,55 @@ for a weekly one; other windows are never marked. The countdown is measured from
 snapshot's `asOf`, like the tooltip, so it moves with each refresh. The demo fixture's
 OpenAI week resets in 17 h so the screenshots show a near reset.
 
+## 2026-12-10: CLI readers work without AgenticOS, as AgenticOS reads them
+
+The owner's Windows test showed no limits without AgenticOS, Codex and Grok never
+refreshing, and Check now doing nothing. The readers were compared with AgenticOS's
+(`limits-codex.mjs`, `usage-grok.mjs`), which work on the owner's computer. Three causes:
+
+- `.cmd` shims (npm's `codex.cmd`, `agy.cmd`) were started through `cmd.exe /d /s /c` with
+  the line passed as a normal argument, so its quotes reached `cmd.exe` as `\"` and the
+  shim never ran. The line now goes raw (`build_command`).
+- After the JSON-RPC answer the widget waited for `codex app-server` / `grok agent stdio`
+  to exit while keeping their stdin open. They never exit, so the first such read hung,
+  held the read lock, and every later read (all providers, Check now) waited forever. Now
+  stdin is closed, the process gets 1.5 s, then it is killed (`taskkill /T` on Windows).
+- Grok's `authenticate` had no `methodId`, and `initialize` no `protocolVersion`. Both now
+  match AgenticOS; the billing parser also reads fields under `config`, on-demand use and a
+  period that already ended, like AgenticOS.
+
+The default provider files list the install paths AgenticOS uses (`%APPDATA%\npm\codex.cmd`,
+Grok's three, `agy.cmd`), and the built-in readers search them after the provider's own
+`paths` and `PATH`, so a `providers/*.json` copied by an older build still finds the CLI.
+Check now is always shown in a provider's setup panel and says what the read found.
+
+## 2026-12-10: Grok without authenticate, 5h before Week, readable countdowns
+
+The owner's Grok showed "Method not found". Newer Grok CLIs answer `authenticate` with
+JSON-RPC `-32601` and use their stored login for `_x.ai/billing` directly (as CodexBar's
+notes describe), so the reader now goes on to the billing call after that error; other
+`authenticate` errors still stop the read. Errors name the step (`initialize:`,
+`authenticate:`, `_x.ai/billing:`) so the row says which call failed.
+
+Antigravity's CLI lists the weekly bucket before the 5-hour one. Every provider now shows
+the shortest window first: the parser sorts its windows, and the widget sorts each
+provider's windows and each model group by span, whatever the source.
+
+The countdown on the docked bar was 9px in the dimmest text color; it is now 10.5px in
+the main text color, and the one inside compact meters is 10.5px as well.
+
+## 2026-12-10: Find CLIs the way AgenticOS does
+
+The owner's Grok still failed in the widget ("no `_x.ai/billing`") while AgenticOS read it.
+AgenticOS spawns the bare command, which on Windows only starts an executable found on
+`PATH`, and checks its listed paths only after that. The widget checked the provider's
+paths first, and the first Grok path was `%APPDATA%\npm\grok.cmd`, an npm shim that can be
+another tool with the same name. Program lookup now goes: `PATH` executables (`.exe`,
+`.com`), then any `PATH` match, then the provider's paths with named shims after named
+executables. Grok's paths list the installer's `grok.exe` locations before the npm shim.
+The log line of every read starts with the program path it ran, and messages the server
+sends on its own (`method` set) no longer count as answers.
+
+The docked bar's countdown is `--text-2` (a brighter grey than the old `--text-3`, not
+white) at weight 500, as the owner asked.
+

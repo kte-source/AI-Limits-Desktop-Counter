@@ -126,6 +126,16 @@ const SHORT_LABEL = 8;
  * Splits windows by the "<group> · <window>" labels that readers and the AgenticOS bridge
  * give extra model groups. A window with a long name and no group is a group of its own.
  */
+function spanRank(label: string): number {
+  const text = label.toLowerCase();
+  const cut = text.lastIndexOf(" · ");
+  const span = cut > 0 ? text.slice(cut + 3) : text;
+  if (/\b5\s?h\b|five|hour/.test(span)) return 0;
+  if (/\bday\b|daily|\b1d\b/.test(span)) return 1;
+  if (/week|\b7d\b|seven/.test(span)) return 2;
+  return 3;
+}
+
 export function groupWindows<T extends { label: string }>(windows: T[], strings: Strings): WindowGroups<T> {
   const result: WindowGroups<T> = { main: [], groups: [] };
   for (const window of windows) {
@@ -151,6 +161,12 @@ export function groupWindows<T extends { label: string }>(windows: T[], strings:
     if (group) group.windows.push({ window, label });
     else result.groups.push({ name, windows: [{ window, label }] });
   }
+  // Every provider lists the shortest window first (5h, then Week), whatever order the
+  // source used. The sort is stable, so windows of the same span keep their order.
+  const bySpan = (a: { window: T; label: string }, b: { window: T; label: string }) =>
+    spanRank(a.window.label) - spanRank(b.window.label);
+  result.main.sort(bySpan);
+  for (const group of result.groups) group.windows.sort(bySpan);
   return result;
 }
 

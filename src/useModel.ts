@@ -169,9 +169,14 @@ function useBrowserModel(active: boolean): Model {
       window.setTimeout(() => setRefreshing(false), 400);
     },
     refreshProvider: () => {
-      if (!active) return;
+      if (!active) return Promise.resolve();
       setRefreshing(true);
-      window.setTimeout(() => setRefreshing(false), 400);
+      return new Promise<void>((resolve) =>
+        window.setTimeout(() => {
+          setRefreshing(false);
+          resolve();
+        }, 400),
+      );
     },
     applyUpdate: () => setNote("desktop"),
     openConfig: () => setNote("desktop"),
@@ -311,9 +316,9 @@ function useDesktopModel(active: boolean): Model {
       void command("refresh").finally(() => setRefreshing(false));
     },
     refreshProvider: (id) => {
-      if (!active) return;
+      if (!active) return Promise.resolve();
       setRefreshing(true);
-      void command("refresh_provider", { id }).finally(() => setRefreshing(false));
+      return command("refresh_provider", { id }).finally(() => setRefreshing(false));
     },
     applyUpdate: () => {
       if (!active) return;

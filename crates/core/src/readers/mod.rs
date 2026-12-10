@@ -84,7 +84,12 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
     let program_name = command
         .map(|item| item.program.as_str())
         .unwrap_or("missing");
-    let extra = command.map(|item| item.paths.clone()).unwrap_or_default();
+    let mut extra = command.map(|item| item.paths.clone()).unwrap_or_default();
+    for path in builtin_paths(&provider.reader) {
+        if !extra.iter().any(|item| item.eq_ignore_ascii_case(path)) {
+            extra.push((*path).to_string());
+        }
+    }
     let Some(found) = locate_program(program_name, &extra) else {
         return report(
             provider,
@@ -172,7 +177,12 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
         }
     };
     let parsed = fold_process(parsed, &output);
-    let log = format!("stdout:\n{}\nstderr:\n{}", output.stdout, output.stderr);
+    let log = format!(
+        "program: {}\nstdout:\n{}\nstderr:\n{}",
+        found.display(),
+        output.stdout,
+        output.stderr
+    );
     report(provider, parsed, &log, now)
 }
 
@@ -271,6 +281,26 @@ fn report(provider: &ProviderConfig, parsed: Parsed, log: &str, now: DateTime<Ut
     }
 }
 
+/// Where the official installers put each CLI on Windows (the same list AgenticOS uses).
+/// Searched after the provider's own `paths`, so a `providers/*.json` copied before these
+/// were shipped still finds the CLI when it is not on `PATH`.
+fn builtin_paths(reader: &str) -> &'static [&'static str] {
+    if !cfg!(windows) {
+        return &[];
+    }
+    match reader {
+        "builtin:claude-code" => &[r"%USERPROFILE%\.local\bin\claude.exe"],
+        "builtin:codex" => &[r"%APPDATA%\npm\codex.cmd"],
+        "builtin:antigravity" => &[r"%LOCALAPPDATA%\Programs\Antigravity\bin\agy.cmd"],
+        "builtin:grok" => &[
+            r"%USERPROFILE%\.grok\bin\grok.exe",
+            r"%USERPROFILE%\.local\bin\grok.exe",
+            r"%APPDATA%\npm\grok.cmd",
+        ],
+        _ => &[],
+    }
+}
+
 fn builtin_args(reader: &str) -> Option<Vec<String>> {
     let args: &[&str] = match reader {
         "builtin:claude-code" => &[
@@ -319,6 +349,40 @@ mod tests {
         let report = read_provider(provider, Utc::now());
         assert!(!report.snapshot.installed);
         assert_eq!(report.snapshot.issue.unwrap().code, "not-installed");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_server_that_keeps_running_is_stopped_after_its_answer() {
+        // Like `codex app-server`: answers, then waits for more input until stdin closes.
+        let program = Program {
+            program: "python3".into(),
+            args: vec![
+                "-c".into(),
+                r#"
+import sys, time
+sys.stdin.readline()
+sys.stdout.write('{"id":1,"result":{}}\n')
+sys.stdout.flush()
+sys.stdin.readline()
+sys.stdin.readline()
+sys.stdout.write('{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":300,"resetsAt":1767261600}}}}\n')
+sys.stdout.flush()
+time.sleep(60)
+"#
+                .into(),
+            ],
+            env: Vec::new(),
+            timeout: Duration::from_secs(20),
+        };
+        let started = std::time::Instant::now();
+        let (parsed, _) = drive_codex(&program, false);
+        assert!(parsed.issue.is_none(), "{:?}", parsed.issue);
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the read waited {:?} for a server that never exits",
+            started.elapsed()
+        );
     }
 
     #[test]

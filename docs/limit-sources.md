@@ -11,7 +11,12 @@ Common rules for every reader:
 
 - Start the process hidden (`CREATE_NO_WINDOW`), `shell: false`, with a timeout (Claude
   and Antigravity 45 s, Codex 20 s, Grok 30 s). On Windows, `.cmd` shims from npm need to be
-  run through `cmd.exe /d /s /c` with correct quoting.
+  run through `cmd.exe /d /s /c "<line>"`, and that line must reach `cmd.exe` raw
+  (`raw_arg`): the standard argument quoting turns its quotes into `\"` and the shim never
+  starts.
+- The JSON-RPC readers (Codex, Grok) talk to a server that runs until its stdin closes.
+  Once the answer is in, close stdin and stop the process (with its children: a shim
+  leaves the CLI under `cmd.exe`). Never wait for it to exit on its own.
 - Find the program by scanning `PATH` and `PATHEXT` in-process, plus the extra paths from
   the provider config. Do not spawn `where` (it can flash a console window).
 - On failure keep the last good values, show a short reason on the provider row
@@ -68,9 +73,9 @@ Answers locally, no model turn (`num_turns: 0`). Confirmed on Windows:
 
 `codex app-server`, JSON-RPC over stdio (one JSON object per line):
 
-1. send `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai-limits-desktop-counter","version":"x"}}}` and wait for its answer;
-2. send `{"method":"initialized"}`;
-3. send `{"id":2,"method":"account/rateLimits/read"}`; stop the process when the answer
+1. send `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"ai-limits-desktop-counter","version":"1"}}}` and wait for its answer;
+2. send `{"jsonrpc":"2.0","method":"initialized"}`;
+3. send `{"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read","params":{}}`; stop the process when the answer
    comes. Keep stdin open until then, or no answer arrives.
 
 Confirmed on Windows (codex-cli 0.170):
@@ -105,9 +110,12 @@ windows labeled with their group name. Do not hard-code model names. No money kn
 
 ## Grok
 
-`grok agent stdio`, newline-delimited JSON-RPC 2.0: `initialize`, then `authenticate`
-(reuses the CLI's own login, takes a few seconds), then `_x.ai/billing`; each request waits
-for the previous answer. Confirmed on Windows (Grok Build 1.0.89).
+`grok agent stdio`, newline-delimited JSON-RPC 2.0: `initialize` (with `protocolVersion: 1`
+and `clientCapabilities`), then `authenticate` with `params.methodId` taken from the
+`authMethods` of the `initialize` answer (`grok.com` when offered; reuses the CLI's own
+login, takes a few seconds; newer CLIs answer it with `-32601` Method not found and need
+no call, so go on), then `_x.ai/billing`; each request waits for the previous
+answer. Confirmed on Windows (Grok Build 1.0.89).
 
 The answer varies; accept, in this order:
 

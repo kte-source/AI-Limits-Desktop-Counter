@@ -7,7 +7,9 @@
   "reader": "builtin:antigravity",
   "command": {
     "program": "agy",
-    "paths": [],
+    "paths": [
+      "%LOCALAPPDATA%\\Programs\\Antigravity\\bin\\agy.cmd"
+    ],
     "env": {}
   },
   "timeoutSeconds": 45,

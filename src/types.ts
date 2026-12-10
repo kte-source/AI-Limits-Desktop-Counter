@@ -154,7 +154,8 @@ export interface Model {
   refresh: () => void;
   /** The Update button: installs the newer build the backend found. */
   applyUpdate: () => void;
-  refreshProvider: (id: string) => void;
+  /** Resolves once the read is done (also when it failed). */
+  refreshProvider: (id: string) => Promise<void>;
   openConfig: () => void;
   openLog: () => void;
   reloadConfig: () => void;

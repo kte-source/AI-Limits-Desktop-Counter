@@ -13,7 +13,7 @@ use ai_limits_core::{CREATE_NEW_CONSOLE, CREATE_NO_WINDOW};
 use ai_limits_core::{
     after_failure, after_success, assemble, choose_instance, copy_missing, dir_stamp,
     bar_rect, dock_position, fit_height as fit_height_rect, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
-    load_config, locate_program, merge_reading, prepare_command, probe, terminal_line, read_limits, read_provider,
+    load_config, locate_program, merge_reading, build_command, probe, terminal_line, read_limits, read_provider,
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
     BarPlace, BarSpot, BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
@@ -943,16 +943,9 @@ fn open_path(path: &Path) -> Result<(), String> {
 }
 
 fn run_hidden(launch: &CommandLaunch) -> Result<(), String> {
-    let (program, args) = prepare_command(&launch.program, &launch.args, cfg!(windows));
-    let mut command = std::process::Command::new(&program);
-    command.args(&args);
+    let mut command = build_command(&launch.program, &launch.args);
     if let Some(cwd) = &launch.cwd {
         command.current_dir(cwd);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(CREATE_NO_WINDOW);
     }
     let output = command.output().map_err(|err| err.to_string())?;
     if output.status.success() {

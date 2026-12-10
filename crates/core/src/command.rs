@@ -71,6 +71,34 @@ pub fn prepare_command(program: &str, args: &[String], windows: bool) -> (String
     )
 }
 
+/// A `std::process::Command` for `program` and `args`, hidden on Windows.
+///
+/// A `.cmd` or `.bat` shim (npm installs `codex.cmd`, Antigravity ships `agy.cmd`) runs
+/// through `cmd.exe /d /s /c "<line>"`. The line is passed raw: the standard argument
+/// quoting would turn its quotes into `\"`, which `cmd.exe` does not understand, and the
+/// shim would never start.
+pub fn build_command(program: &str, args: &[String]) -> std::process::Command {
+    let windows = cfg!(windows);
+    let (bin, prepared) = prepare_command(program, args, windows);
+    let mut command = std::process::Command::new(&bin);
+    let shim = windows && bin == "cmd.exe" && bin != program;
+    if shim {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.raw_arg(prepared.join(" "));
+        }
+    } else {
+        command.args(&prepared);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +152,17 @@ mod tests {
     fn a_terminal_title_cannot_inject_commands() {
         let line = terminal_line("A & del x | y", "agy", &[]).unwrap();
         assert!(line.starts_with(r#"/d /s /k "title A   del x   y & agy""#), "{line}");
+    }
+
+    #[test]
+    fn a_shim_line_keeps_plain_quotes_for_cmd() {
+        let args = vec!["app-server".to_string()];
+        let (_, wrapped) = prepare_command(r"C:\Users\me\AppData\Roaming\npm\codex.cmd", &args, true);
+        assert_eq!(
+            wrapped.join(" "),
+            r#"/d /s /c "C:\Users\me\AppData\Roaming\npm\codex.cmd app-server""#
+        );
+        assert!(!wrapped.join(" ").contains(r#"\""#));
     }
 
     #[test]

@@ -7,7 +7,11 @@
   "reader": "builtin:grok",
   "command": {
     "program": "grok",
-    "paths": [],
+    "paths": [
+      "%USERPROFILE%\\.grok\\bin\\grok.exe",
+      "%USERPROFILE%\\.local\\bin\\grok.exe",
+      "%APPDATA%\\npm\\grok.cmd"
+    ],
     "env": {}
   },
   "timeoutSeconds": 30,
