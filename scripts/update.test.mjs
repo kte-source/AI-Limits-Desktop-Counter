@@ -9,6 +9,8 @@ import { after, before, test } from "node:test";
 import {
   BUILT_MARKER,
   EXE_NAME,
+  INSTALL_DIR,
+  RELEASE_MARKER,
   UpdateError,
   branchChoices,
   buildLabel,
@@ -52,7 +54,7 @@ function zipFolder(name) {
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 
 function harness(root, overrides = {}) {
-  const calls = { install: 0, build: 0, stop: 0, start: 0 };
+  const calls = { install: 0, build: 0, release: 0, stop: 0, start: 0 };
   const log = createLog(join(root, "update.log"), { quiet: true });
   const opts = {
     root,
@@ -66,6 +68,12 @@ function harness(root, overrides = {}) {
       calls.build++;
       mkdirSync(join(root, "target", "release"), { recursive: true });
       writeFileSync(join(root, "target", "release", EXE_NAME), "exe");
+    },
+    fetchRelease: async () => {
+      calls.release++;
+      mkdirSync(join(root, INSTALL_DIR), { recursive: true });
+      writeFileSync(join(root, INSTALL_DIR, EXE_NAME), "release exe");
+      writeFileSync(join(root, INSTALL_DIR, RELEASE_MARKER), "build-x\n");
     },
     widget: {
       stop: () => (calls.stop++, overrides.running ?? false),
@@ -116,38 +124,57 @@ test("branch list: main and dev first, merged branches hidden", () => {
   assert.deepEqual(branchChoices(heads, new Set(["old"])), ["main", "dev", "alpha", "zeta"]);
 });
 
-test("a ZIP folder becomes a clone of main and is built", async () => {
+test("a ZIP folder becomes a clone of main and gets the release, not a build", async () => {
   const root = zipFolder("zip");
   const { calls, opts } = harness(root);
   const result = await update({ ...opts, branch: "main" });
   assert.equal(result.changed, true);
+  assert.equal(result.release, true);
   assert.equal(result.to, "build-261208.3");
   assert.equal(git(root, "branch", "--show-current"), "main");
   assert.equal(git(root, "rev-parse", "--show-object-format"), "sha256");
   assert.equal(git(root, "rev-parse", "--abbrev-ref", "@{upstream}"), "origin/main");
-  assert.deepEqual(calls, { install: 1, build: 1, stop: 1, start: 0 });
-  assert.equal(readFileSync(join(root, "target", "release", BUILT_MARKER), "utf8").trim(), git(root, "rev-parse", "HEAD"));
+  // No npm ci, no build: get-release.ps1 downloads and restarts the widget itself.
+  assert.deepEqual(calls, { install: 0, build: 0, release: 1, stop: 0, start: 0 });
+  assert.ok(existsSync(join(root, INSTALL_DIR, EXE_NAME)));
   assert.match(readFileSync(join(root, "update.log"), "utf8"), /from a ZIP\) -> build-261208\.3/);
 });
 
-test("an up-to-date folder is left alone; a new commit is fetched and built", async () => {
+test("dev is built from source and copied to bin; an up-to-date folder is left alone", async () => {
   const root = zipFolder("clone");
   await update({ ...harness(root).opts, branch: "main" });
+  const first = harness(root);
+  const built = await update({ ...first.opts, branch: "dev" });
+  assert.equal(built.to, "dev-261208.3");
+  assert.deepEqual(first.calls, { install: 1, build: 1, release: 0, stop: 1, start: 0 });
+  assert.equal(readFileSync(join(root, "target", "release", BUILT_MARKER), "utf8").trim(), git(root, "rev-parse", "HEAD"));
+  assert.equal(readFileSync(join(root, INSTALL_DIR, EXE_NAME), "utf8"), "exe");
+  assert.equal(existsSync(join(root, INSTALL_DIR, RELEASE_MARKER)), false);
 
   const again = harness(root);
-  const same = await update({ ...again.opts, branch: "main" });
+  const same = await update({ ...again.opts, branch: "dev" });
   assert.equal(same.changed, false);
   assert.equal(again.calls.build, 0);
 
   writeTree(work, "261209.0");
-  commit("release");
-  push("main");
+  commit("next dev build");
+  push("dev");
   const next = harness(root, { running: true });
-  const result = await update({ ...next.opts, branch: "main" });
-  assert.equal(result.from, "build-261208.3");
-  assert.equal(result.to, "build-261209.0");
+  const result = await update({ ...next.opts, branch: "dev" });
+  assert.equal(result.from, "dev-261208.3");
+  assert.equal(result.to, "dev-261209.0");
   // node_modules exists and the lock file did not change: no npm ci.
-  assert.deepEqual(next.calls, { install: 0, build: 1, stop: 1, start: 1 });
+  assert.deepEqual(next.calls, { install: 0, build: 1, release: 0, stop: 1, start: 1 });
+});
+
+test("main asks for the release every time; the download script decides if it is current", async () => {
+  const root = zipFolder("main-again");
+  await update({ ...harness(root).opts, branch: "main" });
+  const again = harness(root);
+  const same = await update({ ...again.opts, branch: "main" });
+  assert.equal(same.changed, false);
+  assert.equal(again.calls.release, 1);
+  assert.equal(again.calls.build, 0);
 });
 
 test("local edits are stashed, not lost", async () => {
@@ -201,12 +228,12 @@ test("a failed build restarts the old widget and is retried next time", async ()
       throw new UpdateError("The build failed (exit code 1).");
     },
   });
-  await assert.rejects(update({ ...failing.opts, branch: "main" }), /build failed/);
+  await assert.rejects(update({ ...failing.opts, branch: "dev" }), /build failed/);
   assert.equal(failing.calls.start, 1);
   assert.equal(existsSync(join(root, "target", "release", BUILT_MARKER)), false);
 
   const retry = harness(root);
-  const result = await update({ ...retry.opts, branch: "main" });
+  const result = await update({ ...retry.opts, branch: "dev" });
   assert.equal(result.changed, true);
   assert.equal(retry.calls.build, 1);
 });

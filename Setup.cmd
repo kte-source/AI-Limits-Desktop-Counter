@@ -1,7 +1,9 @@
 @echo off
 rem AI Limits Desktop Counter - first setup. Double-click to run.
-rem Installs what is missing (Node.js, Rust, C++ build tools), downloads the
-rem dependencies and builds the app. Afterwards start it with Start.cmd.
+rem On main (or a folder unpacked from a ZIP of main) it downloads the released Windows
+rem build from GitHub into bin\: no build tools needed. On any other branch (dev, a task
+rem branch) it installs what is missing (Node.js, Rust, C++ build tools) and builds the app
+rem from source; "Setup.cmd build" does that on main too. Afterwards start it with Start.cmd.
 rem Everything shown here is also written to setup.log next to this file.
 chcp 65001 >nul
 setlocal
@@ -15,6 +17,24 @@ echo Folder: %CD%
 echo Log: %LOG%
 echo.
 echo Setup started %DATE% %TIME%> "%LOG%"
+
+rem Which way: download the release (main) or build from source (any other branch).
+set "MODE=release"
+set "BRANCH="
+if /i "%~1"=="build" goto :mode_source
+if not exist "%~dp0.git" goto :mode_known
+where git >nul 2>nul
+if errorlevel 1 goto :mode_known
+for /f "delims=" %%b in ('git branch --show-current 2^>nul') do set "BRANCH=%%b"
+if not defined BRANCH goto :mode_known
+if /i "%BRANCH%"=="main" goto :mode_known
+:mode_source
+set "MODE=source"
+:mode_known
+echo Mode: %MODE% %BRANCH%>> "%LOG%"
+if "%MODE%"=="release" goto :release
+echo This folder runs the branch %BRANCH%: the widget is built from source.
+echo.
 
 rem Rust installed in an earlier run may not be on PATH of this window yet.
 set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
@@ -79,10 +99,34 @@ echo Build output: %BUILD_LOG%>> "%LOG%"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& { npm.cmd run tauri -- build --no-bundle 2>&1 | ForEach-Object { \"$_\" } | Tee-Object -FilePath $env:BUILD_LOG; exit $LASTEXITCODE }"
 if errorlevel 1 goto :build_failed
 
+rem Start.cmd and the in-app Update button use bin\; a release marker there would be stale.
+if not exist "%~dp0bin" mkdir "%~dp0bin"
+copy /y "%~dp0target\release\ai-limits-desktop-counter.exe" "%~dp0bin\ai-limits-desktop-counter.exe" >nul
+if errorlevel 1 echo [!] Could not copy the build to bin\. Close the widget and run this file again.
+if exist "%~dp0bin\release.txt" del "%~dp0bin\release.txt"
+
 echo.
 echo Setup finished. Start the widget with Start.cmd.
 pause
 exit /b 0
+
+:release
+echo This folder runs the released build (main): downloading it from GitHub.
+echo No Node.js, Rust or C++ build tools are needed. To build from source instead,
+echo run "Setup.cmd build" from a command prompt.
+echo.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\get-release.ps1"
+if errorlevel 1 goto :release_failed
+echo.
+echo Setup finished. Start the widget with Start.cmd.
+pause
+exit /b 0
+
+:release_failed
+echo.
+echo Setup failed. Details: %~dp0update.log
+pause
+exit /b 1
 
 :build_failed
 set "LOG=%BUILD_LOG%"
