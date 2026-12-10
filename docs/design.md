@@ -133,8 +133,13 @@ above was removed on 2026-12-09 at the owner's request):
 
 - **compact** (default): per provider a line with the tile (22px), the name and the plan,
   then one line per window: its short name in a fixed column ("5h", "Week", or the label
-  the source gives), a thin plasma bar (6px) and the percent left; then the dollar amount
-  if any. Reset time on hover (tooltip).
+  the source gives), a plasma bar (14px) with the time to reset written inside it
+  (`↻ 2h 14m`, mono 9.5px, dark text shadow) and the percent left; then the dollar amount
+  if any. The full reset text is on hover (tooltip).
+- **Reset soon:** a 5h window resetting within an hour, or a weekly one within a day,
+  shows its countdown in the accent color (undocked inside the meter, docked above it).
+- **Docked bar:** per window its short name, the percent left and a short meter sitting
+  low, with the time to reset above it in mono 9px `--text-3` (`4h 02m`).
 - **minimal**: tile, name and per window its short name and the number, no bars. The
   numbers wrap under the name, and among themselves, when the row is too narrow. An
   extra model group (a window labelled `<group> · <window>`, such as Antigravity's

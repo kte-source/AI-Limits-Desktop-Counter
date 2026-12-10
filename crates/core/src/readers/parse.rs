@@ -214,7 +214,7 @@ impl CodexState {
         if self.phase == 0 {
             self.phase = 1;
             return Converse::Send(vec![
-                r#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"ai-limits-desktop-counter","version":"x"}}}"#.into(),
+                r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"ai-limits-desktop-counter","version":"1"}}}"#.into(),
             ]);
         }
         let Some(line) = line else {
@@ -230,8 +230,8 @@ impl CodexState {
             }
             self.phase = 2;
             return Converse::Send(vec![
-                r#"{"method":"initialized"}"#.into(),
-                r#"{"id":2,"method":"account/rateLimits/read"}"#.into(),
+                r#"{"jsonrpc":"2.0","method":"initialized"}"#.into(),
+                r#"{"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read","params":{}}"#.into(),
             ]);
         }
         if self.phase == 2 && value.get("id").and_then(Value::as_i64) == Some(2) {
@@ -336,7 +336,7 @@ impl GrokState {
         if self.phase == 0 {
             self.phase = 1;
             return Converse::Send(vec![
-                r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#.into(),
+                r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false}}}"#.into(),
             ]);
         }
         let Some(line) = line else {
@@ -352,9 +352,30 @@ impl GrokState {
                 return Converse::Done;
             }
             self.phase = 2;
-            return Converse::Send(vec![
-                r#"{"jsonrpc":"2.0","id":2,"method":"authenticate","params":{}}"#.into(),
-            ]);
+            // `authenticate` reuses the CLI's own login; it needs the method id from the
+            // `initialize` answer (`grok.com` when offered), as AgenticOS does.
+            let methods: Vec<String> = value
+                .pointer("/result/authMethods")
+                .and_then(Value::as_array)
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|item| item.get("id").and_then(Value::as_str))
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let method = if methods.iter().any(|item| item == "grok.com") {
+                "grok.com".to_string()
+            } else {
+                methods.first().cloned().unwrap_or_else(|| "grok.com".into())
+            };
+            let request = serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "authenticate",
+                "params": { "methodId": method },
+            });
+            return Converse::Send(vec![request.to_string()]);
         }
         if self.phase == 2 && id == Some(2) {
             if let Some(message) = rpc_error(&value) {
@@ -485,23 +506,79 @@ fn percent_window(item: &Value, id: &str, label: &str) -> Option<WindowReading> 
     })
 }
 
-fn grok_credit(value: &Value, _now: DateTime<Utc>) -> Option<WindowReading> {
+fn grok_credit(value: &Value, now: DateTime<Utc>) -> Option<WindowReading> {
+    // The `_x.ai/billing` credits answer, read the way AgenticOS reads it: the fields may sit
+    // under `config`, and proto3 leaves out a zero `creditUsagePercent`.
+    let inner = value.get("config").filter(|item| item.is_object()).unwrap_or(value);
     let period = value
         .get("currentPeriod")
-        .or_else(|| value.get("billingCycle"))?;
-    let end = period
-        .get("end")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    let used = value
-        .get("creditUsagePercent")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
+        .or_else(|| inner.get("currentPeriod"))
+        .or_else(|| value.get("billingCycle"))
+        .or_else(|| inner.get("billingCycle"));
+    let time = |item: Option<&Value>| -> Option<DateTime<Utc>> {
+        let item = item?;
+        if let Some(text) = item.as_str() {
+            return DateTime::parse_from_rfc3339(text)
+                .ok()
+                .map(|time| time.with_timezone(&Utc));
+        }
+        let number = item.as_i64()?;
+        let seconds = if number > 1_000_000_000_000 { number / 1000 } else { number };
+        DateTime::from_timestamp(seconds, 0)
+    };
+    let pick = |keys: &[&str]| -> Option<DateTime<Utc>> {
+        keys.iter().find_map(|key| {
+            time(period.and_then(|item| item.get(*key)))
+                .or_else(|| time(inner.get(*key)))
+                .or_else(|| time(value.get(*key)))
+        })
+    };
+    let start = pick(&["start", "billingPeriodStart"]);
+    let end = pick(&["end", "billingPeriodEnd"]);
+    let number = |item: Option<&Value>| item.and_then(Value::as_f64);
+    let mut percent = number(inner.get("creditUsagePercent"))
+        .or_else(|| number(value.get("creditUsagePercent")))
+        .or_else(|| number(inner.get("usedPercent")))
+        .or_else(|| number(value.get("usedPercent")));
+    if percent.is_none() {
+        let used = number(inner.pointer("/onDemandUsed/val"));
+        let cap = number(inner.pointer("/onDemandCap/val"));
+        let total = number(value.pointer("/usage/totalUsed/val"));
+        let monthly = number(value.pointer("/monthlyLimit/val"));
+        if let (Some(used), Some(cap)) = (used, cap) {
+            if cap > 0.0 {
+                percent = Some(used / cap * 100.0);
+            }
+        }
+        if percent.is_none() {
+            if let (Some(total), Some(monthly)) = (total, monthly) {
+                if monthly > 0.0 {
+                    let included = number(value.pointer("/usage/includedUsed/val")).unwrap_or(total);
+                    percent = Some(included / monthly * 100.0);
+                }
+            }
+        }
+        let active = period
+            .and_then(|item| item.get("active"))
+            .and_then(Value::as_bool)
+            != Some(false);
+        if percent.is_none() {
+            if let (Some(start), Some(end)) = (start, end) {
+                if active && start <= now && now < end {
+                    percent = Some(0.0);
+                }
+            }
+        }
+    }
+    let percent = percent.filter(|item| item.is_finite() && *item >= 0.0)?;
+    if end.is_some_and(|end| end <= now) {
+        return None;
+    }
     Some(WindowReading {
         id: "seven_day".into(),
         label: "Week".into(),
-        used: (used / 100.0).clamp(0.0, 1.0),
-        resets_at: end,
+        used: (percent / 100.0).clamp(0.0, 1.0),
+        resets_at: end.map(|time| time.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
     })
 }
 
@@ -926,6 +1003,41 @@ mod tests {
         let omitted =
             json!({"currentPeriod":{"start":"2026-01-01T00:00:00Z","end":"2026-02-01T00:00:00Z"}});
         assert_eq!(parse_grok(&omitted, now()).windows[0].used, 0.0);
+    }
+
+    #[test]
+    fn grok_authenticates_with_the_offered_method_then_asks_for_billing() {
+        let mut state = GrokState::new(now());
+        match state.on_line(None) {
+            Converse::Send(lines) => assert!(lines[0].contains("protocolVersion")),
+            other => panic!("{other:?}"),
+        }
+        let auth = state.on_line(Some(
+            r#"{"jsonrpc":"2.0","id":1,"result":{"authMethods":[{"id":"api-key"},{"id":"grok.com"}]}}"#,
+        ));
+        match auth {
+            Converse::Send(lines) => {
+                let sent: Value = serde_json::from_str(&lines[0]).unwrap();
+                assert_eq!(sent["method"], "authenticate");
+                assert_eq!(sent["params"]["methodId"], "grok.com");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(
+            state.on_line(Some(r#"{"jsonrpc":"2.0","id":2,"result":{}}"#)),
+            Converse::Send(_)
+        ));
+        let done = state.on_line(Some(
+            r#"{"jsonrpc":"2.0","id":3,"result":{"config":{"creditUsagePercent":30,"currentPeriod":{"end":"2026-01-08T00:00:00Z"}}}}"#,
+        ));
+        assert!(matches!(done, Converse::Done));
+        assert!((state.parsed.windows[0].used - 0.30).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_grok_period_that_ended_is_not_shown() {
+        let ended = json!({"creditUsagePercent":10,"currentPeriod":{"end":"2025-12-01T00:00:00Z"}});
+        assert!(parse_grok(&ended, now()).windows.is_empty());
     }
 
     #[test]

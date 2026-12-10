@@ -41,6 +41,12 @@ try {
   // Every percentage says which window it is.
   const labels = await page.locator('[data-provider="claude-code"] .compact-window .window-label').allTextContents();
   if (labels.join(",") !== "5h,Week") throw new Error(`compact labels are ${labels}`);
+  // Each meter says when its window resets; a near reset (week under a day) is marked.
+  const resets = await page.locator('[data-provider="claude-code"] .meter-reset').allTextContents();
+  if (resets.join(",") !== "↻ 2h 14m,↻ 3d 6h") throw new Error(`compact resets are ${resets}`);
+  if ((await page.locator('[data-provider="codex"] [data-window="seven_day"] .meter-reset').getAttribute("data-soon")) !== "true") {
+    throw new Error("a weekly reset under a day is not marked");
+  }
   await page.screenshot({ path: `${out}/compact-reactor.png` });
 
   // The resize handles carry real resize cursors.
@@ -183,6 +189,10 @@ try {
   await page.locator("#provider-setup-codex").getByRole("button", { name: "Log in" }).click();
   await page.locator("#provider-setup-codex .setup-status.error").waitFor();
   await page.screenshot({ path: `${out}/provider-setup-run.png` });
+  // Check now always answers in the panel: here the demo row, on the desktop the new read.
+  await page.locator("#provider-setup-codex").getByRole("button", { name: "Check now" }).click();
+  await page.locator('#provider-setup-codex [data-check="ok"]').waitFor();
+  await page.screenshot({ path: `${out}/provider-setup-check.png` });
 
   // The dock button turns the widget into one line at the bottom of the screen.
   await page.setViewportSize({ width: 360, height: 460 });
@@ -207,6 +217,15 @@ try {
     const rows = await page.locator(".bar-provider").evaluateAll((nodes) => new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size);
     if (rows > 1) throw new Error(`${place} bar has ${rows} rows`);
     await page.getByRole("button", { name: "Undock" }).waitFor();
+    if (fixture === "demo") {
+      // The countdown sits above each meter; a 5h reset under an hour is marked.
+      const reset = page.locator('[data-provider="antigravity"] [data-window="five_hour"]');
+      if ((await reset.locator(".bar-reset").textContent()) !== "51m") throw new Error("no countdown above the bar's meter");
+      if ((await reset.getAttribute("data-soon")) !== "true") throw new Error("a 5h reset under an hour is not marked");
+      const text = await reset.locator(".bar-reset").boundingBox();
+      const meter = await reset.locator(".plasma").boundingBox();
+      if (!text || !meter || text.y + text.height > meter.y + 0.5) throw new Error("the countdown is not above the meter");
+    }
     if (place === "above-taskbar") {
       // The strip's line is centered on the screen.
       const middle = (line.x + line.width / 2) - width / 2;

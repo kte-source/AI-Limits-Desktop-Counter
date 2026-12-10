@@ -7,7 +7,9 @@
   "reader": "builtin:codex",
   "command": {
     "program": "codex",
-    "paths": [],
+    "paths": [
+      "%APPDATA%\\npm\\codex.cmd"
+    ],
     "env": {}
   },
   "timeoutSeconds": 20,

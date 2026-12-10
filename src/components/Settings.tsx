@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import type { Strings } from "../locale/en";
 import type { CatalogEntry, Model, SetupStep, Settings as SettingsData, Snapshot } from "../types";
 import { Widget } from "./Widget";
+import { formatClock, issueText } from "../format";
 
 const INTERVALS = [5, 10, 15, 30, 60, 120];
 
@@ -465,6 +466,27 @@ function ProviderSetupPanel({
   const loginArgs = provider.setup?.loginArgs;
   const [status, setStatus] = useState<{ step: SetupStep; error: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const row = snapshot.providers.find((item) => item.id === provider.id);
+  const check = () => {
+    setChecking(true);
+    setChecked(false);
+    void model
+      .refreshProvider(provider.id)
+      .catch((err) => console.error(`[settings] check ${provider.id} failed:`, err))
+      .finally(() => {
+        setChecking(false);
+        setChecked(true);
+      });
+  };
+  const result = !checked || !row
+    ? null
+    : row.issue
+      ? { error: true, text: strings.setupCheckIssue(issueText(row.issue, strings)) }
+      : row.windows.length > 0 || row.money.length > 0
+        ? { error: false, text: strings.setupCheckOk(row.updatedAt ? formatClock(row.updatedAt) : "") }
+        : { error: true, text: strings.setupCheckEmpty };
   const run = (step: SetupStep) => {
     setBusy(true);
     void model
@@ -511,12 +533,21 @@ function ProviderSetupPanel({
               {strings.setupLoginButton}
             </button>
           ) : null}
-          {status && !status.error ? (
-            <button type="button" className="choice" onClick={() => model.refreshProvider(provider.id)}>
-              {strings.setupCheckNow}
-            </button>
-          ) : null}
+          <button type="button" className="choice" disabled={checking} onClick={check}>
+            {checking ? strings.setupChecking : strings.setupCheckNow}
+          </button>
         </div>
+      ) : (
+        <div className="actions setup-run">
+          <button type="button" className="choice" disabled={checking} onClick={check}>
+            {checking ? strings.setupChecking : strings.setupCheckNow}
+          </button>
+        </div>
+      )}
+      {result ? (
+        <p className={result.error ? "setup-status error" : "setup-status"} role="status" data-check={result.error ? "issue" : "ok"}>
+          {result.text}
+        </p>
       ) : null}
       {status ? (
         <p className={status.error ? "setup-status error" : "setup-status"} role="status">

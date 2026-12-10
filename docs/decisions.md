@@ -304,3 +304,45 @@ glows softly when an update exists, so the user decides when to update.
 - **Default view.** The strip above the taskbar (`taskbarDock: true`,
   `taskbarPlace: above-taskbar`) is the default for a new install. The first start copies
   the defaults into the user's `settings.json`, so later starts keep what the user chose.
+
+## 2026-12-10: Status keeps one line per older build
+
+The status list in `AGENTS.md` had grown to one long paragraph per build. It now keeps
+the full note only for the newest work and one line per older build; the details stay in
+git history and in the sections above, and everything untested is in
+`docs/windows-checklist.md`. Merged task branches may be deleted from GitHub (the owner
+approved it for the 18 merged branches on this date). The README puts install, use and
+update first and building from source under Develop.
+
+## 2026-12-10: Time to reset on every meter
+
+The owner asked for the time to reset on the bars. Undocked (compact) meters are 14px
+instead of 6px and carry the countdown inside them. For the docked bar the owner compared
+two mockups, a pulsing mark on the meter when a reset is near (A) and the countdown above
+a lowered meter (B), and picked B. "Near" is under an hour for a 5h window and under a day
+for a weekly one; other windows are never marked. The countdown is measured from the
+snapshot's `asOf`, like the tooltip, so it moves with each refresh. The demo fixture's
+OpenAI week resets in 17 h so the screenshots show a near reset.
+
+## 2026-12-10: CLI readers work without AgenticOS, as AgenticOS reads them
+
+The owner's Windows test showed no limits without AgenticOS, Codex and Grok never
+refreshing, and Check now doing nothing. The readers were compared with AgenticOS's
+(`limits-codex.mjs`, `usage-grok.mjs`), which work on the owner's computer. Three causes:
+
+- `.cmd` shims (npm's `codex.cmd`, `agy.cmd`) were started through `cmd.exe /d /s /c` with
+  the line passed as a normal argument, so its quotes reached `cmd.exe` as `\"` and the
+  shim never ran. The line now goes raw (`build_command`).
+- After the JSON-RPC answer the widget waited for `codex app-server` / `grok agent stdio`
+  to exit while keeping their stdin open. They never exit, so the first such read hung,
+  held the read lock, and every later read (all providers, Check now) waited forever. Now
+  stdin is closed, the process gets 1.5 s, then it is killed (`taskkill /T` on Windows).
+- Grok's `authenticate` had no `methodId`, and `initialize` no `protocolVersion`. Both now
+  match AgenticOS; the billing parser also reads fields under `config`, on-demand use and a
+  period that already ended, like AgenticOS.
+
+The default provider files list the install paths AgenticOS uses (`%APPDATA%\npm\codex.cmd`,
+Grok's three, `agy.cmd`), and the built-in readers search them after the provider's own
+`paths` and `PATH`, so a `providers/*.json` copied by an older build still finds the CLI.
+Check now is always shown in a provider's setup panel and says what the read found.
+
