@@ -89,7 +89,9 @@ fn candidate_names(program: &str, pathext: &str, windows: bool) -> Vec<String> {
     if has_ext {
         return vec![program.to_string()];
     }
-    let mut names = vec![program.to_string()];
+    // Never the bare name on Windows: npm puts an extensionless shell script (`codex`)
+    // next to `codex.cmd`, and starting it fails with "not a valid Win32 application".
+    let mut names = Vec::new();
     for ext in pathext.split(';') {
         let ext = ext.trim().trim_start_matches('.');
         if ext.is_empty() {
@@ -243,5 +245,23 @@ mod tests {
             |_| None,
         );
         assert_eq!(found, Some(PathBuf::from("/opt/bin/grok")));
+    }
+
+    #[test]
+    fn an_extensionless_npm_script_is_skipped_on_windows() {
+        let npm = PathBuf::from("npm");
+        let script = npm.join("codex");
+        let shim = npm.join("codex.cmd");
+        let present = HashSet::from([script, shim.clone()]);
+        let found = find_program(
+            "codex",
+            &[],
+            "npm",
+            ".com;.exe;.bat;.cmd",
+            true,
+            |path| present.contains(path),
+            |_| None,
+        );
+        assert_eq!(found, Some(shim));
     }
 }
