@@ -376,3 +376,12 @@ sends on its own (`method` set) no longer count as answers.
 The docked bar's countdown is `--text-2` (a brighter grey than the old `--text-3`, not
 white) at weight 500, as the owner asked.
 
+## 2026-12-11: No extensionless programs on Windows
+
+`build-261210.9` broke Codex without AgenticOS: "%1 is not a valid Win32 application (os
+error 193)". The PATH search now also looked for the bare name, and npm puts an
+extensionless shell script (`codex`) next to `codex.cmd`. On Windows the lookup tries only
+the `PATHEXT` names. The owner also decided that the widget stays standalone: it never
+reuses AgenticOS's per-instance login folders; it only shows AgenticOS's shared data while
+AgenticOS runs.
+

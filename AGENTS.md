@@ -124,6 +124,13 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261211.0` (released to `main` under the owner's standing "push to main" rule),
+  `claude/project-thread-rtyki5-4`: Codex works again without AgenticOS. The lookup no
+  longer picks npm's extensionless `codex` script (os error 193). Checked here: `cargo test
+  --workspace`, Windows CI. **Untested on Windows:** the live Codex read.
+- `build-261210.9` (released to `main` at the owner's request): `dev-261210.0` to
+  `dev-261210.2` below. The owner confirmed on Windows that the limits now read without
+  AgenticOS; Grok shows the weekly window and a subscription notice from its own CLI.
 - `dev-261210.2` (merged into `dev` at the owner's request), `claude/project-thread-rtyki5-3`:
   CLIs are found like AgenticOS finds them (an executable on `PATH` first, then the
   provider's paths, shims last), so a same-named npm `grok.cmd` no longer shadows the
