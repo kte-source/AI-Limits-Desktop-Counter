@@ -47,7 +47,9 @@ add features without rebuilding the app.
 6. **Looks come first.** Check every UI change on a Playwright screenshot (demo data)
    before handing it over. The visual language follows `docs/design.md`.
 7. **No console window flashes.** Every child process (CLI reads, PATH lookups) starts
-   hidden (`CREATE_NO_WINDOW` on Windows). AgenticOS learned this the hard way.
+   hidden (`CREATE_NO_WINDOW` on Windows), and limit reads start on an invisible desktop
+   (`readers/spawn.rs`) so helpers a CLI starts itself stay hidden too. AgenticOS learned
+   this the hard way.
 8. **No surprise network calls.** The app itself talks only to the CLIs it runs. No
    telemetry. The one exception, decided by the owner on 2026-12-10: the update check to
    `api.github.com` and the download of a release the user clicked Update for
@@ -101,6 +103,9 @@ and a live AgenticOS are not covered by these commands. They need Windows.
   owner asks for it in that task.
 - **Push the finished branch, then stop.** Merge into `dev` or `main` only when the owner
   asks, with green tests and an updated copy of this file. PRs only when the owner asks.
+- **`dev` first, then `main` (owner's rule, 2026-12-12).** A finished branch goes into
+  `dev`; `main` only ever gets a release of `dev`. Never merge a task branch straight
+  into `main`.
 - **Version naming** (same as AgenticOS): `config/version.json` holds `build` as
   `YYMMDD.X`; `X` counts merges to that branch on that day from `0`. The shown label is
   `build-YYMMDD.X` on `main`, `dev-YYMMDD.X` on `dev`, the branch name elsewhere. Every
@@ -124,6 +129,14 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `dev-261212.0`: `main` (`build-261212.0`) merged back into `dev`; from now on work goes
+  to `dev` first (decision 2026-12-12).
+- `build-261212.0` (released to `main` under the owner's old "push to main" rule),
+  `claude/project-thread-2n1oa0`: no console flash at refresh. Limit reads start on an
+  invisible desktop, so windows of helpers the CLIs start themselves stay hidden. Checked
+  here: `cargo test --workspace` on Linux, Windows CI (new tests start a program, a `.cmd`
+  shim and stdin on the hidden desktop). **Untested on Windows:** that the owner's flash is
+  gone with live CLIs.
 - `build-261211.0` (released to `main` under the owner's standing "push to main" rule),
   `claude/project-thread-rtyki5-4`: Codex works again without AgenticOS. The lookup no
   longer picks npm's extensionless `codex` script (os error 193). Checked here: `cargo test

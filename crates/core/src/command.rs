@@ -51,6 +51,35 @@ pub fn quote_cmd_arg(value: &str) -> String {
     out
 }
 
+/// One argument quoted the way Windows programs split their command line (the rules the
+/// Microsoft C runtime and Rust's standard library use).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn quote_windows_arg(value: &str) -> String {
+    if !value.is_empty() && !value.chars().any(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '"')) {
+        return value.to_string();
+    }
+    let mut out = String::from("\"");
+    let mut backslashes = 0usize;
+    for c in value.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.extend(std::iter::repeat_n('\\', backslashes));
+                out.push(c);
+                backslashes = 0;
+            }
+        }
+    }
+    out.extend(std::iter::repeat_n('\\', backslashes * 2));
+    out.push('"');
+    out
+}
+
 /// When `windows` is set, `.cmd` and `.bat` shims run through `cmd.exe /d /s /c`.
 pub fn prepare_command(program: &str, args: &[String], windows: bool) -> (String, Vec<String>) {
     let lower = program.to_ascii_lowercase();
@@ -102,6 +131,17 @@ pub fn build_command(program: &str, args: &[String]) -> std::process::Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_arguments_are_quoted_like_the_c_runtime_reads_them() {
+        assert_eq!(quote_windows_arg("plain"), "plain");
+        assert_eq!(quote_windows_arg(""), "\"\"");
+        assert_eq!(quote_windows_arg(r"C:\Program Files\x.exe"), r#""C:\Program Files\x.exe""#);
+        assert_eq!(quote_windows_arg(r#"say "hi""#), r#""say \"hi\"""#);
+        assert_eq!(quote_windows_arg(r"ends\"), r"ends\");
+        assert_eq!(quote_windows_arg(r"a b\"), r#""a b\\""#);
+        assert_eq!(quote_windows_arg(r#"a\"b"#), r#""a\\\"b""#);
+    }
 
     #[test]
     fn create_no_window_flag_is_the_windows_value() {

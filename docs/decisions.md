@@ -385,3 +385,27 @@ the `PATHEXT` names. The owner also decided that the widget stays standalone: it
 reuses AgenticOS's per-instance login folders; it only shows AgenticOS's shared data while
 AgenticOS runs.
 
+## 2026-12-12: Reads run on an invisible desktop
+
+The owner saw a black console window flash at every refresh. Every process the widget
+starts already had `CREATE_NO_WINDOW`, so the window comes from a helper the CLI starts on
+its own with a new console (updaters, background daemons and PowerShell calls are known to
+do this in Codex and Claude Code). The widget cannot change how a CLI starts its helpers,
+so on Windows every limit read now starts on a desktop of its own (`AiLimitsHiddenReads`,
+made with `CreateDesktopW` once per run and never shown): any window a process there
+creates, its descendants' included, stays invisible. The CLI is started with
+`CreateProcessW` (`crates/core/src/readers/spawn.rs`) so `lpDesktop` can be set; only its
+three pipe ends are inherited (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`). If the desktop cannot
+be made or used, the read runs on the normal desktop as before and the log line says why.
+The visible terminals of Install, Log in and source updates stay on the normal desktop.
+A read that waits for input in a window would wait unseen until its timeout; reads never
+ask for input, so the timeout is the only cost.
+
+## 2026-12-12: Work goes to dev first, then main
+
+The owner's rule from today replaces the 2026-12-08 "push everything straight to main".
+A finished branch is merged into `dev` first (`dev-YYMMDD.X`); only after that is `dev`
+released to `main` (`Release build-YYMMDD.X`), which builds the executable. Nothing goes
+to `main` that is not already on `dev`. `build-261212.0` broke this order and was merged
+back into `dev` as `dev-261212.0`.
+

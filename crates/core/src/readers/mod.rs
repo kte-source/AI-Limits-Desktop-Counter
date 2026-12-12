@@ -3,6 +3,7 @@
 mod parse;
 mod path;
 mod run;
+mod spawn;
 
 use std::time::Duration;
 
@@ -177,12 +178,15 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
         }
     };
     let parsed = fold_process(parsed, &output);
-    let log = format!(
+    let mut log = format!(
         "program: {}\nstdout:\n{}\nstderr:\n{}",
         found.display(),
         output.stdout,
         output.stderr
     );
+    if let Some(note) = &output.note {
+        log.push_str(&format!("\nnote: {note}"));
+    }
     report(provider, parsed, &log, now)
 }
 
@@ -257,6 +261,7 @@ fn empty_output() -> run::Output {
         stderr: String::new(),
         code: None,
         timed_out: false,
+        note: None,
     }
 }
 

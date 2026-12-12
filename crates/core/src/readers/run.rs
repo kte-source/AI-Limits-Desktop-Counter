@@ -1,12 +1,13 @@
-//! Hidden child processes. On Windows the shell sets `CREATE_NO_WINDOW`.
+//! Hidden child processes: see `spawn` for how nothing they start can show a window.
 
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::command::build_command;
+use super::spawn::{spawn, Proc, Spawned};
+
+type Stdin = Option<Box<dyn Write + Send>>;
 
 #[derive(Debug, Clone)]
 pub struct Program {
@@ -22,6 +23,8 @@ pub struct Output {
     pub stderr: String,
     pub code: Option<i32>,
     pub timed_out: bool,
+    /// Set when the read could not be hidden as usual; goes to the log.
+    pub note: Option<String>,
 }
 
 #[derive(Debug)]
@@ -31,62 +34,56 @@ pub enum Converse {
     Done,
 }
 
-pub fn run_collect(program: &Program, windows: bool) -> Result<Output, String> {
-    let mut child = spawn(program, windows)?;
-    drop(child.stdin.take());
-    collect(program, &mut child, None)
+pub fn run_collect(program: &Program, _windows: bool) -> Result<Output, String> {
+    let mut spawned = start(program)?;
+    drop(spawned.stdin.take());
+    collect(program, spawned, None)
 }
 
 pub fn converse(
     program: &Program,
-    windows: bool,
+    _windows: bool,
     talk: &mut dyn FnMut(Option<&str>) -> Converse,
 ) -> Result<Output, String> {
-    let mut child = spawn(program, windows)?;
-    let mut stdin = child.stdin.take();
-    let send =
-        |stdin: &mut Option<std::process::ChildStdin>, lines: &[String]| -> Result<(), String> {
-            let Some(stdin) = stdin.as_mut() else {
-                return Err("the process has no stdin".into());
-            };
-            for line in lines {
-                stdin
-                    .write_all(line.as_bytes())
-                    .map_err(|err| err.to_string())?;
-                stdin.write_all(b"\n").map_err(|err| err.to_string())?;
-            }
-            stdin.flush().map_err(|err| err.to_string())
+    let mut spawned = start(program)?;
+    let mut stdin = spawned.stdin.take();
+    let send = |stdin: &mut Stdin, lines: &[String]| -> Result<(), String> {
+        let Some(stdin) = stdin.as_mut() else {
+            return Err("the process has no stdin".into());
         };
+        for line in lines {
+            stdin
+                .write_all(line.as_bytes())
+                .map_err(|err| err.to_string())?;
+            stdin.write_all(b"\n").map_err(|err| err.to_string())?;
+        }
+        stdin.flush().map_err(|err| err.to_string())
+    };
     match talk(None) {
         Converse::Send(lines) => send(&mut stdin, &lines)?,
         Converse::Done => drop(stdin.take()),
         Converse::Wait => {}
     }
-    collect(program, &mut child, Some((&mut stdin, talk)))
+    collect(program, spawned, Some((&mut stdin, talk)))
 }
 
-fn spawn(program: &Program, _windows: bool) -> Result<std::process::Child, String> {
-    let mut command: Command = build_command(&program.program, &program.args);
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (key, value) in &program.env {
-        command.env(key, value);
-    }
-    command.spawn().map_err(|err| err.to_string())
+fn start(program: &Program) -> Result<Spawned, String> {
+    spawn(&program.program, &program.args, &program.env)
 }
 
 fn collect(
     program: &Program,
-    child: &mut std::process::Child,
-    mut talk: Option<(
-        &mut Option<std::process::ChildStdin>,
-        &mut dyn FnMut(Option<&str>) -> Converse,
-    )>,
+    spawned: Spawned,
+    mut talk: Option<(&mut Stdin, &mut dyn FnMut(Option<&str>) -> Converse)>,
 ) -> Result<Output, String> {
-    let stdout = child.stdout.take().ok_or("the process has no stdout")?;
-    let stderr = child.stderr.take().ok_or("the process has no stderr")?;
+    let Spawned {
+        stdout,
+        stderr,
+        mut child,
+        note,
+        ..
+    } = spawned;
+    let child = &mut child;
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     thread::spawn(move || {
         let reader = BufReader::new(stdout);
@@ -140,13 +137,14 @@ fn collect(
                 }
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                if let Some(status) = child.try_wait().map_err(|err| err.to_string())? {
+                if let Some(code) = child.try_wait()? {
                     let stderr = locked(&err_buf);
                     return Ok(Output {
                         stdout: cap(&out),
                         stderr: cap(&stderr),
-                        code: status.code(),
+                        code,
                         timed_out: false,
+                        note,
                     });
                 }
             }
@@ -165,19 +163,20 @@ fn collect(
         }
         stop(child, Duration::from_millis(if timed_out { 0 } else { 1500 }));
     }
-    let status = child.wait().map_err(|err| err.to_string())?;
+    let code = child.wait()?;
     let stderr = locked(&err_buf);
     Ok(Output {
         stdout: cap(&out),
         stderr: cap(&stderr),
-        code: status.code(),
+        code,
         timed_out,
+        note,
     })
 }
 
 /// Waits up to `grace` for the process to exit, then kills it (with its children on
 /// Windows, where a `.cmd` shim leaves the real CLI running under `cmd.exe`).
-fn stop(child: &mut std::process::Child, grace: Duration) {
+fn stop(child: &mut Proc, grace: Duration) {
     let until = Instant::now() + grace;
     while Instant::now() < until {
         if let Ok(Some(_)) = child.try_wait() {
@@ -188,15 +187,15 @@ fn stop(child: &mut std::process::Child, grace: Duration) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = Command::new("taskkill")
+        let _ = std::process::Command::new("taskkill")
             .args(["/T", "/F", "/PID", &child.id().to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .creation_flags(crate::command::CREATE_NO_WINDOW)
             .status();
     }
-    let _ = child.kill();
+    child.kill();
 }
 
 fn locked(buf: &Mutex<String>) -> String {
