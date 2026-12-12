@@ -61,7 +61,9 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
       taskbar. With an auto-hidden taskbar, "On the taskbar" falls back to that strip and
       `log.txt` says so.
 - [ ] At 125 % and 150 % display scale the bar is as high as the taskbar and its text fits.
-- [ ] No console window flashes while the bar is shown.
+- [ ] No console window flashes while the bar is shown, also during Refresh and the timed
+      refresh with all four CLIs installed. `log.txt` has no "the read ran on the normal
+      desktop" note.
 - [ ] Above the taskbar: a maximized browser ends at the strip's top edge instead of going
       under it, and so does a window snapped to the bottom half. Undock, hide (−) or Quit:
       maximized windows grow back down to the taskbar. Switching to "On the taskbar" gives
