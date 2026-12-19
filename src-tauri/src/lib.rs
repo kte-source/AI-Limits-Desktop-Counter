@@ -17,7 +17,7 @@ use ai_limits_core::{
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
     BarPlace, BarSpot, BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
-    Snapshot, TrayItem, channel_from, check_update, download_release, remove_leftovers, source_root,
+    Snapshot, TrayItem, Watchdog, channel_from, check_update, download_release, remove_leftovers, source_root,
     swap_executable, write_release_marker, Channel, Found, UpdateInfo,
 };
 use chrono::{SecondsFormat, Utc};
@@ -70,7 +70,38 @@ struct Host {
     cli_gate: Mutex<()>,
     /// The last update check and what it found.
     update: Mutex<UpdateState>,
+    /// When the widget page last sent a heartbeat (ms since the epoch, 0: not yet).
+    heartbeat_ms: std::sync::atomic::AtomicU64,
+    /// The user hid the widget (minimize button or tray): a recovery leaves it hidden.
+    user_hidden: std::sync::atomic::AtomicBool,
+    /// Display sleep, monitor changes and a lost page (`ai_limits_core::Watchdog`).
+    watchdog: Mutex<Watchdog>,
+    /// The next bar placement goes to the monitor saved in `taskbar.json`.
+    restore_monitor: std::sync::atomic::AtomicBool,
+    /// Placements the bar made itself in a short time, so it does not fight Windows.
+    bar_fixes: Mutex<(std::time::Instant, u32)>,
+    /// The widget's window handle, read once: asking Tauri for it later needs the window's
+    /// thread, which may be the thing that hangs.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    widget_hwnd: std::sync::atomic::AtomicIsize,
 }
+
+/// What the window's thread is doing, for the log when it stops answering.
+static UI_STEP: Mutex<&'static str> = Mutex::new("starting");
+
+fn ui_step(name: &'static str) {
+    *lock(&UI_STEP) = name;
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// The log is kept to about this size; the older part goes to `log.1.txt`.
+const LOG_LIMIT: u64 = 5 * 1024 * 1024;
 
 #[derive(Default)]
 struct UpdateState {
@@ -177,10 +208,14 @@ fn log_line(dir: &Path, message: &str) {
     let stamp = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
     let line = format!("{stamp} {message}\n");
     eprintln!("{stamp} {message}");
+    let path = dir.join("log.txt");
+    if fs::metadata(&path).is_ok_and(|meta| meta.len() > LOG_LIMIT) {
+        let _ = fs::rename(&path, dir.join("log.1.txt"));
+    }
     if let Ok(mut file) = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(dir.join("log.txt"))
+        .open(&path)
     {
         let _ = file.write_all(line.as_bytes());
     }
@@ -996,26 +1031,76 @@ fn run_hidden(launch: &CommandLaunch) -> Result<(), String> {
 }
 
 fn toggle_widget(app: &AppHandle) {
+    ui_step("show or hide the widget");
     let Some(window) = app.get_webview_window("widget") else {
         return;
     };
-    match window.is_visible() {
-        Ok(true) => {
-            let _ = window.hide();
-            if let Some(host) = app.try_state::<std::sync::Arc<Host>>() {
-                release_space(host.inner());
-            }
+    let Some(host) = app.try_state::<std::sync::Arc<Host>>() else {
+        return;
+    };
+    let host = host.inner();
+    let shown = window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false);
+    if shown && !host.user_hidden.load(std::sync::atomic::Ordering::Relaxed) {
+        let _ = window.hide();
+        host.user_hidden
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        release_space(host);
+        return;
+    }
+    // Showing it again also repairs what display sleep may have broken (a forgotten app
+    // bar, another monitor, a lost page).
+    let stale = now_ms().saturating_sub(host.heartbeat_ms.load(std::sync::atomic::Ordering::Relaxed))
+        > 60_000;
+    recover_widget(app, host, "shown from the tray", stale, true);
+}
+
+/// Places the widget again from scratch: a fresh app bar for the strip, the monitor it was
+/// on, shown unless the user hid it (or `show` asks for it), and the page reloaded when
+/// `reload` is set.
+fn recover_widget(app: &AppHandle, host: &Host, reason: &str, reload: bool, show: bool) {
+    ui_step("recover the widget");
+    let Some(window) = app.get_webview_window("widget") else {
+        return;
+    };
+    if show {
+        host.user_hidden
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    if host.user_hidden.load(std::sync::atomic::Ordering::Relaxed) {
+        log_line(&host.user, &format!("{reason}: the widget stays hidden (hidden by the user)"));
+        return;
+    }
+    log_line(
+        &host.user,
+        &format!("{reason}: placing the widget again{}", if reload { " and reloading its page" } else { "" }),
+    );
+    lock(&host.watchdog).recovered(now_ms());
+    *lock(&host.bar_fixes) = (std::time::Instant::now(), 0);
+    // The shell may have dropped the app bar with the display; register it anew.
+    release_space(host);
+    host.restore_monitor
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let _ = window.unminimize();
+    let _ = window.show();
+    apply_window(app, host);
+    if show {
+        let _ = window.set_focus();
+    }
+    if reload {
+        host.heartbeat_ms
+            .store(now_ms(), std::sync::atomic::Ordering::Relaxed);
+        if let Err(err) = window.reload() {
+            log_line(&host.user, &format!("could not reload the widget page: {err}"));
         }
-        _ => {
-            let _ = window.show();
-            let _ = window.set_focus();
-            // A strip gets its screen space back when it shows again.
-            if let Some(host) = app.try_state::<std::sync::Arc<Host>>() {
-                if taskbar_docked(host.inner()) {
-                    apply_window(app, host.inner());
-                }
-            }
-        }
+    }
+}
+
+/// The page is alive. Only the widget window counts.
+#[tauri::command(async)]
+fn heartbeat(window: WebviewWindow, host: State<std::sync::Arc<Host>>) {
+    if window.label() == "widget" {
+        host.heartbeat_ms
+            .store(now_ms(), std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -1055,6 +1140,7 @@ fn open_settings_at(app: &AppHandle, provider: Option<&str>) {
 }
 
 fn apply_window(app: &AppHandle, host: &Host) {
+    ui_step("apply window settings");
     let Some(window) = app.get_webview_window("widget") else {
         return;
     };
@@ -1067,10 +1153,23 @@ fn apply_window(app: &AppHandle, host: &Host) {
 }
 
 fn place_window(window: &WebviewWindow, host: &Host, settings: &Settings) {
-    let monitor = window
-        .current_monitor()
-        .ok()
-        .flatten()
+    ui_step("place the window");
+    let restore = host
+        .restore_monitor
+        .swap(false, std::sync::atomic::Ordering::Relaxed);
+    let saved = if restore && settings.window.taskbar_dock {
+        read_bar_monitor(&host.user).and_then(|(x, y)| {
+            window
+                .available_monitors()
+                .ok()?
+                .into_iter()
+                .find(|m| m.position().x == x && m.position().y == y)
+        })
+    } else {
+        None
+    };
+    let monitor = saved
+        .or_else(|| window.current_monitor().ok().flatten())
         .or_else(|| window.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else { return };
     if settings.window.taskbar_dock {
@@ -1208,6 +1307,8 @@ fn hide_widget(app: AppHandle) -> Result<(), String> {
         .ok_or("the widget window is gone")?;
     window.hide().map_err(|err| err.to_string())?;
     if let Some(host) = app.try_state::<std::sync::Arc<Host>>() {
+        host.user_hidden
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         release_space(host.inner());
     }
     Ok(())
@@ -1217,6 +1318,7 @@ fn hide_widget(app: AppHandle) -> Result<(), String> {
 /// free window's size and position in `window.json` are left alone, so undocking brings
 /// them back.
 fn place_bar(window: &WebviewWindow, host: &Host, settings: &Settings, monitor: &tauri::Monitor) {
+    ui_step("place the bar");
     let scale = monitor.scale_factor();
     let place = BarPlace::parse(&settings.window.taskbar_place);
     if place == BarPlace::OnTaskbar {
@@ -1261,6 +1363,10 @@ fn place_bar(window: &WebviewWindow, host: &Host, settings: &Settings, monitor: 
     let _ = window.set_position(PhysicalPosition::new(rect.x, rect.y));
     let _ = window.set_size(PhysicalSize::new(rect.w as u32, rect.h as u32));
     let _ = window.set_always_on_top(true);
+    let origin = (monitor.position().x, monitor.position().y);
+    if read_bar_monitor(&host.user) != Some(origin) {
+        write_bar_monitor(&host.user, origin);
+    }
 }
 
 /// Registers the strip as an app bar along the monitor's bottom edge (Windows), so
@@ -1274,16 +1380,21 @@ fn reserve_space(window: &WebviewWindow, host: &Host, monitor: Rect, height: i32
         SHAppBarMessage, ABE_BOTTOM, ABM_NEW, ABM_QUERYPOS, ABM_SETPOS,
     };
     let hwnd = window.hwnd().map_err(|err| err.to_string())?.0 as isize;
-    let mut registered = lock(&host.app_bar);
-    if *registered != Some(hwnd) {
-        if let Some(old) = registered.take() {
+    // The shell calls below wait for Explorer, and Windows can run other work of this
+    // thread meanwhile: never hold a lock across them.
+    let registered = *lock(&host.app_bar);
+    if registered != Some(hwnd) {
+        if let Some(old) = registered {
+            ui_step("app bar: remove the old one");
             app_bar_remove(old);
         }
         let mut data = app_bar_data(hwnd);
+        ui_step("app bar: register");
         if unsafe { SHAppBarMessage(ABM_NEW, &mut data) } == 0 {
+                        *lock(&host.app_bar) = None;
             return Err("the shell refused to register it".into());
         }
-        *registered = Some(hwnd);
+        *lock(&host.app_bar) = Some(hwnd);
         log_line(&host.user, "strip registered as an app bar (screen space reserved)");
     }
     let band = strip_band(monitor, height);
@@ -1295,6 +1406,7 @@ fn reserve_space(window: &WebviewWindow, host: &Host, monitor: Rect, height: i32
         right: band.x + band.w,
         bottom: band.y + band.h,
     };
+    ui_step("app bar: ask for a position");
     unsafe { SHAppBarMessage(ABM_QUERYPOS, &mut data) };
     let queried = Rect {
         x: data.rc.left,
@@ -1309,8 +1421,10 @@ fn reserve_space(window: &WebviewWindow, host: &Host, monitor: Rect, height: i32
         right: band.x + band.w,
         bottom: band.y + band.h,
     };
+    ui_step("app bar: set the position");
     unsafe { SHAppBarMessage(ABM_SETPOS, &mut data) };
-    let given = Rect {
+    ui_step("app bar: placed, moving the window");
+        let given = Rect {
         x: data.rc.left,
         y: data.rc.top,
         w: data.rc.right - data.rc.left,
@@ -1343,8 +1457,9 @@ fn release_space(host: &Host) {
     let registered = lock(&host.app_bar).take();
     #[cfg(windows)]
     if let Some(hwnd) = registered {
+        ui_step("app bar: remove");
         app_bar_remove(hwnd);
-        log_line(&host.user, "strip app bar removed (screen space given back)");
+                log_line(&host.user, "strip app bar removed (screen space given back)");
     }
     #[cfg(not(windows))]
     let _ = registered;
@@ -1387,6 +1502,45 @@ fn write_bar_spot(dir: &Path, place: BarPlace, spot: BarSpot) {
     }
 }
 
+/// The monitor the bar is on (its top-left corner), so it goes back there after the
+/// displays wake up and Windows moved it elsewhere.
+fn read_bar_monitor(dir: &Path) -> Option<(i32, i32)> {
+    let text = fs::read_to_string(dir.join("taskbar.json")).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let monitor = value.get("monitor")?;
+    let x = i32::try_from(monitor.get("x")?.as_i64()?).ok()?;
+    let y = i32::try_from(monitor.get("y")?.as_i64()?).ok()?;
+    Some((x, y))
+}
+
+fn write_bar_monitor(dir: &Path, origin: (i32, i32)) {
+    let mut value = fs::read_to_string(dir.join("taskbar.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    value["monitor"] = serde_json::json!({ "x": origin.0, "y": origin.1 });
+    if let Ok(text) = serde_json::to_string_pretty(&value) {
+        if let Err(err) = fs::write(dir.join("taskbar.json"), text) {
+            log_line(dir, &format!("could not save taskbar.json: {err}"));
+        }
+    }
+}
+
+/// True while monitors come and go (display sleep): nothing but the watchdog's recovery
+/// should move or remember the bar then.
+fn displays_settling(host: &Host) -> bool {
+    let dog = lock(&host.watchdog);
+    if dog.settling() {
+        return true;
+    }
+    #[cfg(windows)]
+    if let Some(known) = dog.displays() {
+        return known != displays_now().as_slice();
+    }
+    false
+}
+
 /// The place the bar is in now (`OnTaskbar` falls back when there is no bottom taskbar).
 fn bar_place_now(host: &Host) -> BarPlace {
     if host.bar_on_taskbar.load(std::sync::atomic::Ordering::Relaxed) {
@@ -1398,6 +1552,9 @@ fn bar_place_now(host: &Host) -> BarPlace {
 
 /// Saves where the bar is after the user moved or resized it.
 fn remember_bar(window: &WebviewWindow, host: &Host) {
+    if displays_settling(host) {
+        return;
+    }
     let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) else {
         return;
     };
@@ -1461,6 +1618,175 @@ fn drag_bar(app: AppHandle, host: State<std::sync::Arc<Host>>, phase: String, dx
         other => return Err(format!("unknown drag phase '{other}'")),
     }
     Ok(())
+}
+
+/// Every monitor's rectangle, straight from Windows (no call into the window's thread).
+#[cfg(windows)]
+fn displays_now() -> Vec<Rect> {
+    use windows_sys::Win32::Foundation::{BOOL, LPARAM, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+    unsafe extern "system" fn add(_: HMONITOR, _: HDC, rect: *mut RECT, data: LPARAM) -> BOOL {
+        let list = &mut *(data as *mut Vec<Rect>);
+        let r = &*rect;
+        list.push(Rect {
+            x: r.left,
+            y: r.top,
+            w: r.right - r.left,
+            h: r.bottom - r.top,
+        });
+        1
+    }
+    let mut list: Vec<Rect> = Vec::new();
+    unsafe {
+        EnumDisplayMonitors(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            Some(add),
+            &mut list as *mut Vec<Rect> as LPARAM,
+        )
+    };
+    list.sort_by_key(|r| (r.x, r.y, r.w, r.h));
+    list
+}
+
+/// When the screens sleep Windows may drop the monitors, move the widget, forget the
+/// strip's app bar or lose the page. Every 2 s this looks with plain Win32 calls (which
+/// work even if the window's thread hangs) and lets `Watchdog` decide: place the widget
+/// again once the displays settle, reload a silent page, or restart a hung app.
+#[cfg(windows)]
+fn watch_displays(app: AppHandle, host: std::sync::Arc<Host>) {
+    use ai_limits_core::{Observation, WatchAction};
+    use windows_sys::Win32::Foundation::{HWND, RECT};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic, IsWindowVisible};
+    /// A posted task that waits this long is logged with the thread's last step.
+    const PING_WAIT_MS: u64 = 10_000;
+    /// After this long (and `UI_SILENT_POLLS` more polls) the app restarts itself. Long
+    /// enough for an open tray menu or a window drag.
+    const STALL_RESTART_MS: u64 = 60_000;
+    let pong = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    std::thread::spawn(move || {
+        let mut last_displays: Option<Vec<Rect>> = None;
+        let mut ping_sent = 0u64;
+        let mut stall_logged = false;
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            if !host.window_ready.load(std::sync::atomic::Ordering::Relaxed) {
+                continue;
+            }
+            let raw = host.widget_hwnd.load(std::sync::atomic::Ordering::Relaxed);
+            if raw == 0 {
+                continue;
+            }
+            let hwnd = raw as HWND;
+            let displays = displays_now();
+            if last_displays.as_ref() != Some(&displays) {
+                if last_displays.is_some() {
+                    log_line(&host.user, &format!("displays: {} ({:?})", displays.len(), displays));
+                }
+                last_displays = Some(displays.clone());
+            }
+            // Windows still answers for a thread that waits inside a call, so ask the event
+            // loop itself: a posted task must run (tray menu clicks go the same way).
+            let now = now_ms();
+            let ui_answers = if ping_sent == 0 || pong.load(std::sync::atomic::Ordering::Relaxed) >= ping_sent {
+                if stall_logged && ping_sent != 0 {
+                    log_line(&host.user, &format!("the window's thread answers again after {} s", now.saturating_sub(ping_sent) / 1000));
+                }
+                stall_logged = false;
+                ping_sent = now;
+                let pong = pong.clone();
+                let _ = app.run_on_main_thread(move || {
+                    ui_step("waiting for events");
+                    pong.store(now_ms(), std::sync::atomic::Ordering::Relaxed);
+                });
+                true
+            } else {
+                let waited = now.saturating_sub(ping_sent);
+                if waited >= PING_WAIT_MS && !stall_logged {
+                    stall_logged = true;
+                    log_line(
+                        &host.user,
+                        &format!(
+                            "the window's thread has not answered for {} s (last step: {})",
+                            waited / 1000,
+                            *lock(&UI_STEP)
+                        ),
+                    );
+                }
+                waited < STALL_RESTART_MS
+            };
+            let visible = unsafe { IsWindowVisible(hwnd) } != 0 && unsafe { IsIconic(hwnd) } == 0;
+            let hidden_by_user = host.user_hidden.load(std::sync::atomic::Ordering::Relaxed);
+            let window = if visible {
+                let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                (unsafe { GetWindowRect(hwnd, &mut r) } != 0).then(|| Rect {
+                    x: r.left,
+                    y: r.top,
+                    w: r.right - r.left,
+                    h: r.bottom - r.top,
+                })
+            } else if hidden_by_user {
+                None
+            } else {
+                // Hidden or minimized, but not by the user: treat it as lost.
+                Some(Rect { x: -32000, y: -32000, w: 1, h: 1 })
+            };
+            let beat = host.heartbeat_ms.load(std::sync::atomic::Ordering::Relaxed);
+            let seen = Observation {
+                now_ms: now,
+                displays,
+                window,
+                ui_answers,
+                heartbeat_ms: (beat > 0).then_some(beat),
+            };
+            let actions = lock(&host.watchdog).step(&seen);
+            for action in actions {
+                match action {
+                    WatchAction::Recover(reason) => {
+                        let app2 = app.clone();
+                        let _ = app.run_on_main_thread(move || {
+                            if let Some(host) = app2.try_state::<std::sync::Arc<Host>>() {
+                                recover_widget(&app2, host.inner(), &reason, false, false);
+                            }
+                        });
+                    }
+                    WatchAction::ReloadPage(reason) => {
+                        log_line(&host.user, &format!("{reason}: reloading it"));
+                        host.heartbeat_ms
+                            .store(now_ms(), std::sync::atomic::Ordering::Relaxed);
+                        let app2 = app.clone();
+                        let _ = app.run_on_main_thread(move || {
+                            if let Some(window) = app2.get_webview_window("widget") {
+                                if let Err(err) = window.reload() {
+                                    if let Some(host) = app2.try_state::<std::sync::Arc<Host>>() {
+                                        log_line(&host.user, &format!("could not reload the widget page: {err}"));
+                                    }
+                                }
+                            }
+                        });
+                    }
+                    WatchAction::Restart(reason) => restart_app(&host, &reason),
+                }
+            }
+        }
+    });
+}
+
+/// The window's thread hangs, so nothing can be fixed from inside: start a new copy and
+/// leave. Windows drops the old app bar with the old window.
+#[cfg(windows)]
+fn restart_app(host: &Host, reason: &str) {
+    log_line(&host.user, &format!("{reason}: restarting the app"));
+    match std::env::current_exe() {
+        Ok(exe) => {
+            if let Err(err) = std::process::Command::new(&exe).spawn() {
+                log_line(&host.user, &format!("could not restart {}: {err}", exe.display()));
+                return;
+            }
+            std::process::exit(0);
+        }
+        Err(err) => log_line(&host.user, &format!("could not find the executable to restart: {err}")),
+    }
 }
 
 /// Windows lets the taskbar come back above every topmost window when it is clicked, and a
@@ -1581,6 +1907,7 @@ fn write_placement(dir: &Path, placement: &Placement) {
 }
 
 fn on_window_moved(app: &AppHandle, host: &Host, x: i32, y: i32) {
+    ui_step("window moved");
     if !host.window_ready.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
@@ -1641,13 +1968,32 @@ fn on_window_moved(app: &AppHandle, host: &Host, x: i32, y: i32) {
 /// The bar moved by something other than our own placement (a left-edge resize, or the
 /// system): keep it on its row and remember where it is.
 fn on_bar_moved(app: &AppHandle, host: &Host, y: i32) {
+    ui_step("bar moved");
     let Some(window) = app.get_webview_window("widget") else {
         return;
     };
+    if displays_settling(host) {
+        return;
+    }
     let expected = *lock(&host.expected_pos);
     let off_row = expected.is_some_and(|(_, ey)| (ey - y).abs() > 4);
     let locked = lock(&host.model).config.settings.window.lock_position;
     if off_row || locked {
+        // Windows can keep moving it back (a monitor that is going away): stop after a few
+        // tries, and let the watchdog place it once the displays settle.
+        {
+            let mut fixes = lock(&host.bar_fixes);
+            if fixes.0.elapsed() > Duration::from_secs(10) {
+                *fixes = (std::time::Instant::now(), 0);
+            }
+            fixes.1 += 1;
+            if fixes.1 > 5 {
+                if fixes.1 == 6 {
+                    log_line(&host.user, "Windows keeps moving the bar: leaving it until the displays settle");
+                }
+                return;
+            }
+        }
         let settings = lock(&host.model).config.settings.clone();
         if locked {
             if let Some(pos) = expected {
@@ -1686,6 +2032,7 @@ fn build_menu(app: &AppHandle, host: &Host) -> Result<Menu<tauri::Wry>, String> 
 }
 
 fn rebuild_tray(app: &AppHandle, host: &Host) -> Result<(), String> {
+    ui_step("rebuild the tray menu");
     let menu = build_menu(app, host)?;
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
         .map_err(|err| err.to_string())?;
@@ -1928,6 +2275,7 @@ fn append_submenu(
 }
 
 fn dispatch(app: &AppHandle, host: &std::sync::Arc<Host>, id: &str) {
+    ui_step("tray menu item");
     if let Some(action) = id.strip_prefix("action:") {
         let action = action.splitn(3, ':').nth(2).unwrap_or(action);
         run_action(app, host, action);
@@ -2001,6 +2349,7 @@ fn remember_notice(host: &Host, notice: String) {
 fn run_action(app: &AppHandle, host: &std::sync::Arc<Host>, action: &str) {
     match action {
         "toggle-widget" => toggle_widget(app),
+        "bring-back" => recover_widget(app, host, "Bring back widget", true, true),
         "open-settings" => open_settings(app),
         "quit" => app.exit(0),
         "open-config-folder" => {
@@ -2100,6 +2449,12 @@ pub fn run() {
                 cli: Mutex::new(cli),
                 cli_gate: Mutex::new(()),
                 update: Mutex::new(UpdateState::default()),
+                heartbeat_ms: std::sync::atomic::AtomicU64::new(0),
+                user_hidden: std::sync::atomic::AtomicBool::new(false),
+                watchdog: Mutex::new(Watchdog::new()),
+                restore_monitor: std::sync::atomic::AtomicBool::new(true),
+                bar_fixes: Mutex::new((std::time::Instant::now(), 0)),
+                widget_hwnd: std::sync::atomic::AtomicIsize::new(0),
             });
             apply_startup(&user, lock(&host.model).config.settings.start_with_windows);
             app.manage(host.clone());
@@ -2109,7 +2464,16 @@ pub fn run() {
             }
             apply_window(app.handle(), &host);
             #[cfg(windows)]
-            keep_bar_on_taskbar(app.handle().clone(), host.clone());
+            {
+                if let Some(window) = app.get_webview_window("widget") {
+                    if let Ok(hwnd) = window.hwnd() {
+                        host.widget_hwnd
+                            .store(hwnd.0 as isize, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+                keep_bar_on_taskbar(app.handle().clone(), host.clone());
+                watch_displays(app.handle().clone(), host.clone());
+            }
             let app_handle = app.handle().clone();
             log_line(&user, &format!("started, build {}", lock(&host.model).version));
             if let Ok(exe) = std::env::current_exe() {
@@ -2159,7 +2523,8 @@ pub fn run() {
             drag_bar,
             fit_height,
             hide_widget,
-            apply_update
+            apply_update,
+            heartbeat
         ])
         .build(tauri::generate_context!())
         .expect("the widget failed to start")

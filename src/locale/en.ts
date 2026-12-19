@@ -155,6 +155,9 @@ export const en = {
   loginFolderInvalid: "Use a full path such as D:\\Logins\\codex or %USERPROFILE%\\.codex-work, without quotes.",
   helpSection: "Help",
   helpKnownIssues: "Known issues",
+  helpLostWidgetTitle: "The widget is gone after the screens slept",
+  helpLostWidget:
+    "The widget places itself again when monitors go away and come back. If it is still not visible, open the tray menu and choose Bring back widget. If the app stops reacting, it restarts itself after about a minute and log.txt says what it was doing.",
   helpConsoleFlashTitle: "A console window flashes now and then",
   helpConsoleFlash:
     "Antigravity's agy starts its own updater (agy.exe --bg-updater) about every 15 minutes, also during the widget's read. When Windows Terminal is the default terminal app, that window opens outside the widget's hidden desktop and flashes. Fix: in Windows Terminal open Settings › Startup › Default terminal application and choose Windows Console Host.",

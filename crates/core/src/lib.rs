@@ -13,6 +13,7 @@ mod snapshot;
 mod startup;
 mod update;
 mod version;
+mod watchdog;
 
 pub use bridge::{
     choose_instance, map_limits, probe, probe_port, read_limits, refresh_provider, BridgeError,
@@ -31,6 +32,7 @@ pub use readers::{child_path, locate_program, read_provider, read_provider_in, s
 pub use schedule::{after_failure, after_success, due, slot_at_start, Slot};
 pub use snapshot::{assemble, embedded_demo, DemoFile};
 pub use startup::startup_command;
+pub use watchdog::{Observation, WatchAction, Watchdog};
 pub use version::{embedded_version_label, read_version_label};
 pub use update::{
     channel_from, check as check_update, download_release, remove_leftovers, source_root, swap_executable,

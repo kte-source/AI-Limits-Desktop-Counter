@@ -3,6 +3,7 @@
   "leftClick": "toggle-widget",
   "items": [
     { "type": "action", "label": "Show / hide widget", "action": "toggle-widget" },
+    { "type": "action", "label": "Bring back widget", "action": "bring-back" },
     { "type": "action", "label": "Refresh now", "action": "refresh-all" },
     { "type": "separator" },
     { "type": "toggle", "label": "Always on top", "setting": "window.alwaysOnTop" },

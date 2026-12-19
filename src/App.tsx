@@ -4,6 +4,8 @@ import { Widget } from "./components/Widget";
 import { en } from "./locale/en";
 import { useModel } from "./useModel";
 
+const HEARTBEAT_MS = 10_000;
+
 export function App() {
   const model = useModel();
   const view = new URLSearchParams(window.location.search).get("view") === "settings" ? "settings" : "widget";
@@ -17,6 +19,33 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.view = view;
   }, [view]);
+
+  // The widget tells the app it is alive, so a page WebView2 lost after display sleep is
+  // reloaded (see the watchdog in the Rust shell).
+  useEffect(() => {
+    if (!model.desktop || view !== "widget") return;
+    let stop = false;
+    const beat = async () => {
+      if (stop) return;
+      try {
+        const { invoke } = await import("@tauri-apps/api/core");
+        await invoke("heartbeat");
+      } catch (err) {
+        console.error("[widget] heartbeat failed:", err);
+      }
+    };
+    void beat();
+    const timer = window.setInterval(() => void beat(), HEARTBEAT_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void beat();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [model.desktop, view]);
 
   useEffect(() => {
     if (!settings) return;

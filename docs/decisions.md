@@ -450,3 +450,22 @@ terminal stops it and chose no code fix for now. Settings has a new **Help** sec
 The owner is fine with the setup panel offering "Open install page" for Antigravity instead
 of an Install button, so the open issue is closed. Dollar amounts on live CLIs are parked
 until the owner brings them up again.
+
+## 2026-12-19: The widget repairs itself after display sleep
+
+The owner's strip vanished after the screens slept and only Task Manager helped. The log
+showed the app kept reading limits, while the tray icon stayed but its menu did nothing and
+the strip's reserved space stayed: the window's event loop had stopped. The cause could not
+be seen from the log, so the fix covers each way it can go wrong and logs it:
+a watchdog thread polls the monitors with plain Win32 calls every 2 s; when they change (or
+the computer wakes) it waits 3 s and places the widget again from scratch (a fresh app bar
+registration, the monitor saved in `taskbar.json`); while monitors come and go the bar no
+longer re-places or remembers itself, and it stops after a few tries if Windows keeps moving
+it. The page sends a heartbeat; a page silent for 3 minutes is reloaded (at most every
+5 minutes; WebView2 can slow a hidden page's timers to once a minute). The event loop must
+run a posted task: after 10 s without it the log names the thread's last step, after about
+a minute the app starts a new copy of itself and quits. The app bar lock is no longer held
+across shell calls. Tray → **Bring back widget** (`bring-back`) does the same recovery by
+hand and is added to old tray files when they load. Two log findings were fixed with it:
+the app's state files (`cache.json`, `window.json`, `taskbar.json`) no longer count as a
+config change (the whole config reloaded every minute), and `log.txt` rotates at 5 MB.
