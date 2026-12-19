@@ -421,6 +421,15 @@ export function Settings({ model, strings }: Props) {
         })}
       </section>
 
+      <section className="group" id="help">
+        <h2 className="section-label">{strings.helpSection}</h2>
+        <p className="kicker">{strings.helpKnownIssues}</p>
+        <div className="help-item">
+          <p className="help-title">{strings.helpConsoleFlashTitle}</p>
+          <p className="muted foot">{strings.helpConsoleFlash}</p>
+        </div>
+      </section>
+
       <section className="group">
         <h2 className="section-label">{strings.about}</h2>
         <p className="mono">
@@ -521,6 +530,7 @@ function ProviderSetupPanel({
         </p>
       ) : null}
       {loginArgs ? <p className="setup-command mono">{strings.setupRuns([program, ...loginArgs].join(" "))}</p> : null}
+      <LoginFolder provider={provider} settings={settings} strings={strings} update={update} />
       {install || loginArgs ? (
         <div className="actions setup-run">
           {install ? (
@@ -575,6 +585,87 @@ function ProviderSetupPanel({
           {strings.openConfig}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** A login folder is a full path (a drive, a share or a %VARIABLE% first) with no quotes. */
+export function validLoginFolder(text: string): boolean {
+  const value = text.trim();
+  if (!value) return true;
+  if (value.includes('"')) return false;
+  return /^([A-Za-z]:[\\/]|\\\\|%[A-Za-z_][A-Za-z0-9_]*%)/.test(value);
+}
+
+function LoginFolder({
+  provider,
+  settings,
+  strings,
+  update,
+}: {
+  provider: CatalogEntry;
+  settings: SettingsData;
+  strings: Strings;
+  update: (next: SettingsData) => void;
+}) {
+  const folder = provider.setup?.loginFolder;
+  const saved = settings.loginFolders?.[provider.id] ?? "";
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const program = provider.program ?? provider.id;
+  if (!folder) {
+    return (
+      <p>
+        <span className="setup-label">{strings.loginFolder}</span> {strings.loginFolderNone(program)}
+      </p>
+    );
+  }
+  const valid = validLoginFolder(text);
+  const commit = (value: string) => {
+    const next = value.trim();
+    if (!validLoginFolder(next) || next === saved) return;
+    const loginFolders = { ...(settings.loginFolders ?? {}) };
+    if (next) loginFolders[provider.id] = next;
+    else delete loginFolders[provider.id];
+    update({ ...settings, loginFolders });
+  };
+  return (
+    <div className="login-folder">
+      <label className="row">
+        <span className="setup-label">{strings.loginFolder}</span>
+        <input
+          className="field mono"
+          value={text}
+          placeholder={folder.default}
+          aria-label={strings.loginFolder}
+          aria-invalid={!valid}
+          spellCheck={false}
+          onChange={(event) => setText(event.target.value)}
+          onBlur={() => commit(text)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit(text);
+          }}
+        />
+      </label>
+      {!valid ? <p className="notice">⚠ {strings.loginFolderInvalid}</p> : null}
+      <p className="muted foot">
+        {strings.loginFolderHelp(folder.env, folder.default)}
+        {saved ? (
+          <>
+            {" "}
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setText("");
+                commit("");
+              }}
+            >
+              {strings.loginFolderDefault}
+            </button>
+          </>
+        ) : null}
+      </p>
     </div>
   );
 }

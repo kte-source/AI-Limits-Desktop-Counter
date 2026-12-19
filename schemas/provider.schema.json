@@ -49,6 +49,16 @@
           "type": "array",
           "description": "The Log in button runs the provider's command.program with these arguments in a new terminal window. An empty list starts the program alone.",
           "items": { "type": "string" }
+        },
+        "loginFolder": {
+          "type": "object",
+          "description": "The environment variable that moves the CLI's login folder. The setup panel then offers a Login folder field; Log in and every read set this variable to the folder the user picks.",
+          "additionalProperties": false,
+          "properties": {
+            "env": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+            "default": { "type": "string", "description": "The CLI's own folder, shown when the field is empty." }
+          },
+          "required": ["env", "default"]
         }
       }
     }
