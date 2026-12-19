@@ -18,7 +18,7 @@ use ai_limits_core::{
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
     BarPlace, BarSpot, BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
     Snapshot, TrayItem, channel_from, check_update, download_release, remove_leftovers, source_root,
-    swap_executable, Channel, Found, UpdateInfo,
+    swap_executable, write_release_marker, Channel, Found, UpdateInfo,
 };
 use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
@@ -200,6 +200,12 @@ fn defaults_dir(app: &AppHandle) -> PathBuf {
 }
 
 fn version_label(app: &AppHandle) -> String {
+    // A release executable carries its own build number. A version.json next to it (the
+    // folder's config\ of a main checkout or ZIP) can be older after a self-update, which
+    // would make the widget offer the same update again after every restart.
+    if build_channel() == Channel::Release {
+        return embedded_version_label();
+    }
     let mut candidates = Vec::new();
     if let Ok(resource) = app.path().resource_dir() {
         candidates.push(resource.join("version.json"));
@@ -625,6 +631,10 @@ fn install_update(app: &AppHandle, host: &std::sync::Arc<Host>, found: &Found) -
         Found::Release { exe_url, sha_url, .. } => {
             let bytes = download_release(exe_url, sha_url)?;
             swap_executable(&exe, &bytes)?;
+            // get-release.ps1 (Setup.cmd, Update-Stable.cmd) compares this tag with GitHub's.
+            if let Err(err) = write_release_marker(&exe, found.label()) {
+                log_line(&host.user, &format!("update: {err}"));
+            }
             log_line(&host.user, &format!("update: {} is in place, restarting", found.label()));
             release_space(host);
             std::process::Command::new(&exe)

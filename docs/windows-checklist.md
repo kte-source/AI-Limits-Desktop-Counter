@@ -82,6 +82,9 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
 - [ ] With an older release running, ⇧ appears next to Refresh within about a minute and
       glows softly. Clicking it closes the widget and starts the new build; `log.txt` says
       "update: … is in place, restarting" and, at the next start, "update: removed ….old".
+- [ ] After that update the widget shows the new build (not the folder's older
+      `config\version.json`), no ⇧ comes back, and `bin\release.txt` holds the new tag, so
+      `Update-Stable.cmd` says "Already at build-…".
 - [ ] A folder on `dev` (or a task branch) with a newer commit on GitHub: ⇧ opens a
       terminal that fetches, rebuilds and restarts the widget.
 - [ ] Settings → Check for updates off: no ⇧ and no "update" lines in `log.txt` after a
