@@ -129,6 +129,13 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `claude/project-thread-3d8bjz` (pushed, not merged): self-update fixes found before the
+  owner's live check. A release executable shows the build compiled into it, not an older
+  `config\version.json` of its folder (that made the Update button come back after every
+  update), and an update rewrites `bin\release.txt`. Checked here: `cargo test
+  --workspace`, `npm run test:scripts`, GitHub's `releases/latest`, `compare` with a
+  SHA-256 commit, and the published `.sha256` against the `build-261212.0` executable.
+  **Untested on Windows:** the whole update flow (see Open issues).
 - `dev-261212.0`: `main` (`build-261212.0`) merged back into `dev`; from now on work goes
   to `dev` first (decision 2026-12-12).
 - `build-261212.0` (released to `main` under the owner's old "push to main" rule),
@@ -226,9 +233,11 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Open issues
 
-- **Release and self-update, live check:** `release.yml` published `build-261210.6` with
-  its executable and `.sha256`. Still to check on Windows: `Setup.cmd` downloads it, the
-  Update button appears for an older build, and the swap and restart work.
+- **Release and self-update, live check:** six releases (`build-261210.6` to
+  `build-261212.0`) carry the executable and a matching `.sha256`. Still to check on
+  Windows ("Releases and updates" in `docs/windows-checklist.md`): `Setup.cmd` downloads
+  it, the Update button appears for an older build, the swap and restart work, and after
+  a release with the 2026-12-19 fix the button does not come back.
 - **Dollar amounts on a live CLI:** parsers show Codex credits only when a currency is
   present, and they do not show Grok on-demand totals or invent a Claude spend line. The
   field names are still not confirmed on real (anonymized) output. See

@@ -32,5 +32,6 @@ pub use startup::startup_command;
 pub use version::{embedded_version_label, read_version_label};
 pub use update::{
     channel_from, check as check_update, download_release, remove_leftovers, source_root, swap_executable,
+    write_release_marker,
     Channel, Found, UpdateInfo,
 };
