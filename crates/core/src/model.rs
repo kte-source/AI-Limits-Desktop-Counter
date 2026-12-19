@@ -133,6 +133,10 @@ pub struct Settings {
     /// Ask GitHub for a newer build (start + every 6 hours). The Update button needs it.
     #[serde(default = "default_true")]
     pub check_updates: bool,
+    /// Login folder per provider id (`setup.loginFolder`). A missing or empty entry keeps
+    /// the CLI's own default folder.
+    #[serde(default)]
+    pub login_folders: std::collections::BTreeMap<String, String>,
 }
 
 impl Settings {
@@ -259,6 +263,19 @@ pub struct ProviderSetup {
     /// run in a new terminal window. An empty list starts the program alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_args: Option<Vec<String>>,
+    /// The environment variable that moves the CLI's login folder. The setup panel offers a
+    /// folder field only for providers that name one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_folder: Option<LoginFolderSpec>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LoginFolderSpec {
+    /// e.g. `CODEX_HOME`.
+    pub env: String,
+    /// The CLI's own folder, shown when the field is empty (e.g. `%USERPROFILE%\\.codex`).
+    pub default: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

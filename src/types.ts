@@ -76,6 +76,8 @@ export interface Settings {
   demo: boolean;
   /** Ask GitHub for a newer build; the Update button needs it. */
   checkUpdates: boolean;
+  /** Login folder per provider id; a missing or empty entry keeps the CLI's default. */
+  loginFolders: Record<string, string>;
 }
 
 export interface Theme {
@@ -100,6 +102,8 @@ export interface ProviderSetup {
   installCommand?: { program: string; args?: string[] };
   /** The Log in button runs the provider's program with these arguments in a new terminal. */
   loginArgs?: string[];
+  /** The environment variable that moves the CLI's login folder, and the CLI's default folder. */
+  loginFolder?: { env: string; default: string };
 }
 
 export type SetupStep = "install" | "login";

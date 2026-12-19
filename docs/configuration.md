@@ -227,6 +227,13 @@ fields with JSON Pointers):
     their first start.
   - Arguments may not contain `"`, `%` or `!` (cmd would expand them); such a button shows
     the reason instead of running. The panel shows the exact command next to each button.
+  - `setup.loginFolder` (optional, `env` + `default`) names the environment variable that
+    moves the CLI's login folder (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GROK_HOME`) and the
+    CLI's own folder. The setup panel then shows a **Login folder** field. The folder the
+    user enters is saved in `settings.json` under `loginFolders` (`{ "codex":
+    "D:\\Logins\\codex" }`); Log in creates it and sets the variable, and every read
+    sets it too. A folder that does not exist is the row's issue (no fallback to the
+    default login). Empty keeps the default. It overrides the same variable in `env`.
 - `links.install` (optional, `https://` only): shown as "Open install page", for CLIs with
   no one-line installer.
 - `links.usage` (optional, `https://` only): shown as "Open usage page" in the provider's

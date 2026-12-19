@@ -67,7 +67,12 @@
       "required": ["enabled", "ports", "prefer"]
     },
     "demo": { "type": "boolean" },
-    "checkUpdates": { "type": "boolean" }
+    "checkUpdates": { "type": "boolean" },
+    "loginFolders": {
+      "type": "object",
+      "description": "Login folder per provider id; empty or missing keeps the CLI's default folder.",
+      "additionalProperties": { "type": "string" }
+    }
   },
   "required": ["window", "refresh", "layout", "theme", "motion", "lowThreshold", "startWithWindows", "providers", "bridge", "demo"]
 }

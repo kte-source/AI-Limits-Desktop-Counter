@@ -14,6 +14,7 @@ use crate::model::{ProviderConfig, ProviderSnapshot};
 use parse::{
     login_or_message, parse_antigravity, parse_claude, parse_mapped, CodexState, GrokState, Parsed,
 };
+pub(crate) use path::expand_vars;
 use path::find_program;
 use run::{converse, run_collect, Program};
 
@@ -77,6 +78,38 @@ pub fn child_path() -> Option<String> {
     let windows = cfg!(windows);
     let combined = search_path(windows);
     (combined != std::env::var("PATH").unwrap_or_default()).then_some(combined)
+}
+
+/// Reads `provider` in the login folder the user set for it (`settings.loginFolders`),
+/// or in the CLI's default folder when none is set. A bad or missing folder is the row's
+/// issue: the read does not fall back to the default login.
+pub fn read_provider_in(
+    provider: &ProviderConfig,
+    folders: &std::collections::BTreeMap<String, String>,
+    now: DateTime<Utc>,
+) -> ReadReport {
+    match crate::login::login_folder(provider, folders, |key| std::env::var(key).ok()) {
+        Ok(None) => read_provider(provider, now),
+        Ok(Some(folder)) if !folder.path.is_dir() => report(
+            provider,
+            Parsed::issue(
+                "message",
+                Some(format!(
+                    "login folder {} does not exist. Click Log in to sign in there",
+                    folder.path.display()
+                )),
+                true,
+            ),
+            "",
+            now,
+        ),
+        Ok(Some(folder)) => {
+            let mut report = read_provider(&crate::login::with_login_folder(provider, &folder), now);
+            report.log = format!("{}={}\n{}", folder.env, folder.path.display(), report.log);
+            report
+        }
+        Err(err) => report(provider, Parsed::issue("message", Some(err), true), "", now),
+    }
 }
 
 pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadReport {
@@ -340,6 +373,24 @@ mod tests {
     use super::*;
     use crate::config::{load_config, repo_defaults_dir};
     use std::path::Path;
+
+    #[test]
+    fn a_missing_login_folder_is_the_rows_issue() {
+        let config = load_config(&repo_defaults_dir(), Path::new("/this/does/not/exist"));
+        let codex = config.providers.iter().find(|item| item.id == "codex").unwrap();
+        let missing = std::env::temp_dir().join("ai-limits-no-such-login-folder");
+        let folders = std::collections::BTreeMap::from([(
+            "codex".to_string(),
+            missing.display().to_string(),
+        )]);
+        let report = read_provider_in(codex, &folders, Utc::now());
+        let issue = report.snapshot.issue.unwrap();
+        assert!(issue.detail.unwrap().contains("does not exist"));
+        assert!(report.hold);
+        let bad = std::collections::BTreeMap::from([("codex".to_string(), "relative\\x".to_string())]);
+        let issue = read_provider_in(codex, &bad, Utc::now()).snapshot.issue.unwrap();
+        assert!(issue.detail.unwrap().contains("not a full path"));
+    }
 
     #[test]
     fn a_missing_program_is_not_installed() {

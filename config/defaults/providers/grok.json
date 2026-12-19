@@ -28,6 +28,10 @@
         "irm https://x.ai/cli/unified/install.ps1 | iex"
       ]
     },
-    "loginArgs": []
+    "loginArgs": [],
+    "loginFolder": {
+      "env": "GROK_HOME",
+      "default": "%USERPROFILE%\\.grok"
+    }
   }
 }

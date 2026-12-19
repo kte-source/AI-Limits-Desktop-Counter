@@ -26,6 +26,10 @@
     },
     "loginArgs": [
       "login"
-    ]
+    ],
+    "loginFolder": {
+      "env": "CODEX_HOME",
+      "default": "%USERPROFILE%\\.codex"
+    }
   }
 }

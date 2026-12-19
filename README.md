@@ -61,6 +61,17 @@ themselves.
 - The ⇲ button next to Refresh docks the widget to the taskbar as one line (over the
   taskbar's empty part, or just above it: Settings → Window → Docked bar). Drag the bar
   sideways or pull its ends to fit; ⇱ puts the widget back where it was.
+- A provider's **Login folder** (Settings → the provider) keeps a separate CLI login for
+  the widget: Log in and every read set `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `GROK_HOME`
+  to that folder. Empty uses the CLI's own folder. Antigravity's `agy` has no such setting.
+
+### Known issues
+
+- **A console window flashes now and then.** Antigravity's `agy` starts its own updater
+  (`agy.exe --bg-updater`) about every 15 minutes, also during the widget's read. When
+  Windows Terminal is the default terminal app, that window opens outside the widget's
+  hidden desktop and flashes. Fix: in Windows Terminal open Settings → Startup → Default
+  terminal application and choose **Windows Console Host**. Settings → Help says the same.
 
 ## Update (Windows)
 

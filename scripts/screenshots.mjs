@@ -194,6 +194,27 @@ try {
   await page.locator('#provider-setup-codex [data-check="ok"]').waitFor();
   await page.screenshot({ path: `${out}/provider-setup-check.png` });
 
+  // A provider with a login variable offers a folder field; a bad path says why.
+  const codexPanel = page.locator("#provider-setup-codex");
+  const folderField = codexPanel.getByLabel("Login folder");
+  if ((await folderField.getAttribute("placeholder")) !== "%USERPROFILE%\\.codex") throw new Error("the login folder field does not show the default");
+  await codexPanel.getByText("set CODEX_HOME to it", { exact: false }).waitFor();
+  await folderField.fill("D:\\Logins\\codex-work");
+  await folderField.press("Enter");
+  await codexPanel.getByRole("button", { name: "Use default" }).waitFor();
+  await codexPanel.screenshot({ path: `${out}/provider-login-folder.png` });
+  await folderField.fill("logins");
+  await codexPanel.locator(".notice").waitFor();
+  await codexPanel.getByRole("button", { name: "Use default" }).click();
+  if ((await folderField.inputValue()) !== "") throw new Error("Use default did not clear the login folder");
+  // agy has no documented login variable: no field, and the panel says why.
+  await page.locator("#providers .provider-toggle", { hasText: "Google" }).click();
+  await page.locator("#provider-setup-antigravity").getByText("no documented setting for its login folder", { exact: false }).waitFor();
+  if ((await page.locator("#provider-setup-antigravity").getByLabel("Login folder").count()) !== 0) throw new Error("agy got a login folder field");
+  // Help lists the console flash and its fix.
+  await page.locator("#help").getByText("Windows Console Host", { exact: false }).waitFor();
+  await page.locator("#help").screenshot({ path: `${out}/help.png` });
+
   // The dock button turns the widget into one line at the bottom of the screen.
   await page.setViewportSize({ width: 360, height: 460 });
   await open("?demo=1&layout=compact");
