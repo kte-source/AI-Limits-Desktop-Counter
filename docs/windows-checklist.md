@@ -75,6 +75,16 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
       the row back too. `log.txt` says "strip registered as an app bar" and "removed".
 - [ ] Kill the app from Task Manager while the strip is shown, start it again: the strip
       comes back in one row (not two), and undocking frees the space.
+- [ ] Let the screens go to sleep (or switch a monitor off) for a few minutes with the strip
+      shown, then wake them: within a few seconds the strip is back on its monitor and the
+      tray menu works. `log.txt` has a "displays:" line and "the displays changed (…):
+      placing the widget again".
+- [ ] Tray → Bring back widget shows the widget, registers the strip again and reloads its
+      page. An old `tray.json` gets this item right after "Show / hide widget".
+- [ ] If the window's thread ever stops answering, `log.txt` says "has not answered for
+      10 s (last step: …)", and after about a minute the app restarts itself.
+- [ ] `log.txt` stays under about 5 MB (the older part moves to `log.1.txt`), and "Reload
+      config" lines no longer appear every minute.
 
 ## Releases and updates
 

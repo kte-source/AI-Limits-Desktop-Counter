@@ -129,7 +129,19 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
-- `dev-261219.2` (merged into `dev` at the owner's request), `claude/project-thread-v4x7ho`:
+- `build-261219.3` (released to `main` at the owner's request, via `dev-261219.3`),
+  `claude/project-thread-baty3i`: **the widget repairs itself after display sleep**. A
+  watchdog thread (`crates/core/src/watchdog.rs` decides, `watch_displays` polls) places
+  the widget again a few seconds after monitors change or the PC wakes (fresh app bar, the
+  monitor saved in `taskbar.json`), reloads a page silent for 3 minutes, and restarts the
+  app when the event loop has not run a posted task for about a minute (the log names the
+  thread's last step after 10 s). Tray → **Bring back widget** (`bring-back`, added to old
+  `tray.json` files on load). Also: state files no longer trigger a config reload every
+  minute, `log.txt` rotates at 5 MB, Help and README entry. Checked here: `cargo test
+  --workspace` (new watchdog and config tests), `cargo check` for a Windows target,
+  typecheck, build, Playwright shots (`help.png`), Windows CI. **Untested on Windows:**
+  everything about display sleep, the restart, the reload and the tray item.
+- `build-261219.2` (released to `main` at the owner's request, via `dev-261219.2`), `claude/project-thread-v4x7ho`:
   the unused `CREATE_NO_WINDOW` import that warned in the owner's Windows build is gone;
   `main` (`build-261219.1`) merged back. Checked here: Windows CI.
 - `build-261219.1` (released to `main` at the owner's request, via `dev-261219.1`),
@@ -248,6 +260,11 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Open issues
 
+- **Widget lost after display sleep, root cause:** the owner saw the strip vanish, its
+  space stay reserved and the tray menu do nothing while reads went on (event loop
+  stopped). The 2026-12-19 fix recovers and restarts, but the cause is unknown: when it
+  happens again, read `log.txt` for "has not answered for 10 s (last step: …)" and
+  "displays:" lines.
 - **Release and self-update, live check:** six releases (`build-261210.6` to
   `build-261212.0`) carry the executable and a matching `.sha256`. Still to check on
   Windows ("Releases and updates" in `docs/windows-checklist.md`): `Setup.cmd` downloads

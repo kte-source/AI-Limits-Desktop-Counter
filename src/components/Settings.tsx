@@ -428,6 +428,10 @@ export function Settings({ model, strings }: Props) {
           <p className="help-title">{strings.helpConsoleFlashTitle}</p>
           <p className="muted foot">{strings.helpConsoleFlash}</p>
         </div>
+        <div className="help-item">
+          <p className="help-title">{strings.helpLostWidgetTitle}</p>
+          <p className="muted foot">{strings.helpLostWidget}</p>
+        </div>
       </section>
 
       <section className="group">

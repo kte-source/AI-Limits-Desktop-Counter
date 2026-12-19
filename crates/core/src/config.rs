@@ -189,6 +189,9 @@ fn copy_tree(from: &Path, to: &Path, root: &Path, copied: &mut Vec<String>) -> R
     Ok(())
 }
 
+/// Files in the user folder that hold the app's state, not configuration.
+const STATE_FILES: &[&str] = &["cache.json", "window.json", "taskbar.json"];
+
 pub fn dir_stamp(dir: &Path) -> u64 {
     let mut stamp = 0u64;
     let mut stack = vec![dir.to_path_buf()];
@@ -203,6 +206,16 @@ pub fn dir_stamp(dir: &Path) -> u64 {
                 continue;
             }
             if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                continue;
+            }
+            // The app's own state files change on every read or move; only the
+            // configuration counts, or the whole config reloads every minute.
+            let state = current == dir
+                && path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| STATE_FILES.contains(&name) || name.starts_with('.'));
+            if state {
                 continue;
             }
             let modified = entry
@@ -271,10 +284,40 @@ fn migrate_user_file(name: &str, value: &mut Value, migrations: &mut Vec<String>
         "tray.json" => {
             if let Some(items) = value.get_mut("items") {
                 drop_retired_layout_options(items, migrations);
+                add_bring_back(items, migrations);
             }
         }
         _ => {}
     }
+}
+
+/// Tray files written before "Bring back widget" existed get it right after "Show / hide
+/// widget", so a widget lost after display sleep can be recovered without editing files.
+fn add_bring_back(items: &mut Value, migrations: &mut Vec<String>) {
+    fn has(items: &[Value], action: &str) -> bool {
+        items.iter().any(|item| {
+            item.get("action").and_then(|v| v.as_str()) == Some(action)
+                || item
+                    .get("items")
+                    .and_then(|v| v.as_array())
+                    .is_some_and(|nested| has(nested, action))
+        })
+    }
+    let Some(list) = items.as_array_mut() else { return };
+    if has(list, "bring-back") {
+        return;
+    }
+    let Some(at) = list
+        .iter()
+        .position(|item| item.get("action").and_then(|v| v.as_str()) == Some("toggle-widget"))
+    else {
+        return;
+    };
+    list.insert(
+        at + 1,
+        serde_json::json!({ "type": "action", "label": "Bring back widget", "action": "bring-back" }),
+    );
+    migrations.push("tray.json: added \"Bring back widget\" after \"Show / hide widget\"".into());
 }
 
 fn drop_retired_layout_options(items: &mut Value, migrations: &mut Vec<String>) {
@@ -704,6 +747,49 @@ mod tests {
         assert!((loaded.settings.window.opacity - 0.5).abs() < 0.001);
         assert_eq!(loaded.settings.window.dock, "bottom-right");
         assert_eq!(loaded.settings.refresh.interval_minutes, 15);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn state_files_do_not_change_the_stamp() {
+        let dir = scratch();
+        fs::write(dir.join("settings.json"), "{}\n").unwrap();
+        let first = dir_stamp(&dir);
+        for name in ["cache.json", "window.json", "taskbar.json", ".settings.json.tmp"] {
+            fs::write(dir.join(name), "{}\n").unwrap();
+        }
+        assert_eq!(first, dir_stamp(&dir));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_old_tray_file_gets_bring_back() {
+        let dir = scratch();
+        fs::write(
+            dir.join("tray.json"),
+            r#"{"leftClick":"toggle-widget","items":[
+                {"type":"action","label":"Show / hide widget","action":"toggle-widget"},
+                {"type":"action","label":"Quit","action":"quit"}
+            ]}"#,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        match &loaded.tray.items[1] {
+            crate::model::TrayItem::Action { action, .. } => assert_eq!(action, "bring-back"),
+            other => panic!("expected bring-back, got {other:?}"),
+        }
+        assert_eq!(loaded.tray.items.len(), 3);
+        // A file that has it, or has no Show / hide item, stays as it is.
+        fs::write(
+            dir.join("tray.json"),
+            r#"{"leftClick":"toggle-widget","items":[
+                {"type":"action","label":"Quit","action":"quit"}
+            ]}"#,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert_eq!(loaded.tray.items.len(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 

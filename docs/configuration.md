@@ -126,6 +126,7 @@ The tray menu is data. Items are shown in order.
   "leftClick": "toggle-widget",
   "items": [
     { "type": "action", "label": "Show / hide widget", "action": "toggle-widget" },
+    { "type": "action", "label": "Bring back widget", "action": "bring-back" },
     { "type": "action", "label": "Refresh now", "action": "refresh-all" },
     { "type": "separator" },
     { "type": "toggle", "label": "Always on top", "setting": "window.alwaysOnTop" },
@@ -145,13 +146,15 @@ The tray menu is data. Items are shown in order.
 }
 ```
 
-The same menu opens when you right-click the widget.
+The same menu opens when you right-click the widget. A `tray.json` from an older build
+that has `toggle-widget` but no `bring-back` gets the Bring back item right after it when
+it loads (the file on disk is not changed).
 
 Item types:
 
 | type | fields | does |
 |---|---|---|
-| `action` | `action` | a built-in action: `toggle-widget`, `refresh-all`, `refresh:<provider>`, `open-settings`, `open-config-folder`, `reload-config`, `open-log`, `quit` |
+| `action` | `action` | a built-in action: `toggle-widget`, `bring-back` (shows the widget and places it again from scratch, with a fresh app bar and a reloaded page), `refresh-all`, `refresh:<provider>`, `open-settings`, `open-config-folder`, `reload-config`, `open-log`, `quit` |
 | `toggle` | `setting` | flips a boolean in `settings.json` and shows a check mark |
 | `choice` | `setting`, `options` | a submenu with radio items for one setting |
 | `submenu` | `items` | nested items |

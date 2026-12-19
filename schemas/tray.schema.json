@@ -8,7 +8,7 @@
     "$schema": { "type": "string" },
     "leftClick": {
       "type": "string",
-      "pattern": "^(toggle-widget|refresh-all|open-settings|open-config-folder|reload-config|open-log|quit|refresh:[a-z0-9][a-z0-9-]{0,40})$"
+      "pattern": "^(toggle-widget|bring-back|refresh-all|open-settings|open-config-folder|reload-config|open-log|quit|refresh:[a-z0-9][a-z0-9-]{0,40})$"
     },
     "items": {
       "type": "array",
@@ -33,7 +33,7 @@
             "label": { "type": "string", "minLength": 1 },
             "action": {
               "type": "string",
-              "pattern": "^(toggle-widget|refresh-all|open-settings|open-config-folder|reload-config|open-log|quit|refresh:[a-z0-9][a-z0-9-]{0,40})$"
+              "pattern": "^(toggle-widget|bring-back|refresh-all|open-settings|open-config-folder|reload-config|open-log|quit|refresh:[a-z0-9][a-z0-9-]{0,40})$"
             }
           },
           "required": ["type", "label", "action"]

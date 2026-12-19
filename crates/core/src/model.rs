@@ -11,6 +11,7 @@ pub const BUILTIN_READERS: &[&str] = &[
 
 pub const TRAY_ACTIONS: &[&str] = &[
     "toggle-widget",
+    "bring-back",
     "refresh-all",
     "open-settings",
     "open-config-folder",
