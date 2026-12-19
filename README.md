@@ -67,6 +67,11 @@ themselves.
 
 ### Known issues
 
+- **The widget is gone after the screens slept.** The widget now notices when monitors go
+  away and come back and places itself again; if it still is not visible, use tray →
+  **Bring back widget**. If the app stops reacting, it restarts itself after about a
+  minute, and `log.txt` says what it was doing.
+
 - **A console window flashes now and then.** Antigravity's `agy` starts its own updater
   (`agy.exe --bg-updater`) about every 15 minutes, also during the widget's read. When
   Windows Terminal is the default terminal app, that window opens outside the widget's
