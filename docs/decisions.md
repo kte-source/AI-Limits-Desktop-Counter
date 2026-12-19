@@ -401,3 +401,22 @@ The visible terminals of Install, Log in and source updates stay on the normal d
 A read that waits for input in a window would wait unseen until its timeout; reads never
 ask for input, so the timeout is the only cost.
 
+## 2026-12-12: Work goes to dev first, then main
+
+The owner's rule from today replaces the 2026-12-08 "push everything straight to main".
+A finished branch is merged into `dev` first (`dev-YYMMDD.X`); only after that is `dev`
+released to `main` (`Release build-YYMMDD.X`), which builds the executable. Nothing goes
+to `main` that is not already on `dev`. `build-261212.0` broke this order and was merged
+back into `dev` as `dev-261212.0`.
+
+## 2026-12-19: A release executable trusts its own build number
+
+Checking the self-update before the owner's Windows test showed two gaps. A release
+executable read `config\version.json` from the folder above `bin\` when one was there (a
+`main` checkout or ZIP), so after the Update button had replaced it, the new executable
+still showed the folder's older build and offered the same update again at every start.
+A release build now uses only the build number compiled into it; source builds still read
+the folder's file. The Update button also did not touch `bin\release.txt`, so
+`Update-Stable.cmd` and `Setup.cmd` downloaded the same release again. A self-update now
+rewrites that marker with the new tag when the marker exists (an executable started from
+anywhere else gets no new file).

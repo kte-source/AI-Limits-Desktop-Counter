@@ -235,6 +235,21 @@ pub fn swap_executable(current: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// Written by `scripts/get-release.ps1` next to a downloaded release: its tag.
+pub const RELEASE_MARKER: &str = "release.txt";
+
+/// After a self-update, rewrites `release.txt` next to the executable with the new tag, so
+/// `Setup.cmd` and `Update-Stable.cmd` do not download the same release again. Only an
+/// existing marker is rewritten: an executable started from anywhere else gets no new file.
+pub fn write_release_marker(current: &Path, tag: &str) -> Result<(), String> {
+    let marker = current.with_file_name(RELEASE_MARKER);
+    if !marker.is_file() {
+        return Ok(());
+    }
+    fs::write(&marker, format!("{tag}\r\n"))
+        .map_err(|err| format!("could not write {}: {err}", marker.display()))
+}
+
 /// Removes `<name>.old` and `<name>.new` left by an update. Returns what was removed.
 pub fn remove_leftovers(current: &Path) -> Vec<PathBuf> {
     [".old", ".new"]
@@ -444,6 +459,18 @@ mod tests {
         assert_eq!(fs::read(sibling(&exe, ".old")).unwrap(), b"old");
         assert_eq!(remove_leftovers(&exe), vec![sibling(&exe, ".old")]);
         assert!(remove_leftovers(&exe).is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_release_marker_follows_a_self_update() {
+        let dir = temp_dir("marker");
+        let exe = dir.join(RELEASE_EXE);
+        write_release_marker(&exe, "build-261212.0").unwrap();
+        assert!(!dir.join(RELEASE_MARKER).exists(), "no marker is created where none was");
+        fs::write(dir.join(RELEASE_MARKER), "build-261211.0\r\n").unwrap();
+        write_release_marker(&exe, "build-261212.0").unwrap();
+        assert_eq!(fs::read_to_string(dir.join(RELEASE_MARKER)).unwrap().trim(), "build-261212.0");
         let _ = fs::remove_dir_all(&dir);
     }
 
