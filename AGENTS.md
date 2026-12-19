@@ -129,7 +129,11 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
-- `dev-261219.1` (merged into `dev` at the owner's request), `claude/project-thread-v4x7ho`: **login folder per provider**. The setup panel of Claude
+- `dev-261219.2` (merged into `dev` at the owner's request), `claude/project-thread-v4x7ho`:
+  the unused `CREATE_NO_WINDOW` import that warned in the owner's Windows build is gone;
+  `main` (`build-261219.1`) merged back. Checked here: Windows CI.
+- `build-261219.1` (released to `main` at the owner's request, via `dev-261219.1`),
+  `claude/project-thread-v4x7ho`: **login folder per provider**. The setup panel of Claude
   Code, Codex and Grok has a Login folder field (`settings.json` `loginFolders`); Log in
   creates the folder and sets `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `GROK_HOME`, and every
   read sets it too. Empty keeps the CLI's default; a missing folder is the row's issue.
@@ -137,9 +141,10 @@ and a live AgenticOS are not covered by these commands. They need Windows.
   Settings (and README "Known issues"): the console flash from `agy`'s updater and the
   Windows Console Host fix. Checked here: `cargo test --workspace` (new `login.rs` tests,
   missing-folder read), typecheck, build, Playwright shots (`provider-login-folder.png`,
-  `help.png`). **Untested on Windows:** a live login into a custom folder and reads from
-  it for each CLI.
-- `dev-261219.0` (merged into `dev` at the owner's request), `claude/project-thread-3d8bjz`: self-update fixes found before the
+  `help.png`), Windows CI. **Untested on Windows:** a live login into a custom folder and
+  reads from it for each CLI.
+- `build-261219.0` (released to `main` at the owner's request, via `dev-261219.0`),
+  `claude/project-thread-3d8bjz`: self-update fixes found before the
   owner's live check. A release executable shows the build compiled into it, not an older
   `config\version.json` of its folder (that made the Update button come back after every
   update), and an update rewrites `bin\release.txt`. Checked here: `cargo test
