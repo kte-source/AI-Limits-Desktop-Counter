@@ -129,6 +129,16 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `claude/project-thread-v4x7ho`: **login folder per provider**. The setup panel of Claude
+  Code, Codex and Grok has a Login folder field (`settings.json` `loginFolders`); Log in
+  creates the folder and sets `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `GROK_HOME`, and every
+  read sets it too. Empty keeps the CLI's default; a missing folder is the row's issue.
+  Antigravity has no field (`agy` documents no such variable). New **Help** section in
+  Settings (and README "Known issues"): the console flash from `agy`'s updater and the
+  Windows Console Host fix. Checked here: `cargo test --workspace` (new `login.rs` tests,
+  missing-folder read), typecheck, build, Playwright shots (`provider-login-folder.png`,
+  `help.png`). **Untested on Windows:** a live login into a custom folder and reads from
+  it for each CLI.
 - `dev-261212.0`: `main` (`build-261212.0`) merged back into `dev`; from now on work goes
   to `dev` first (decision 2026-12-12).
 - `build-261212.0` (released to `main` under the owner's old "push to main" rule),
@@ -229,7 +239,7 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 - **Release and self-update, live check:** `release.yml` published `build-261210.6` with
   its executable and `.sha256`. Still to check on Windows: `Setup.cmd` downloads it, the
   Update button appears for an older build, and the swap and restart work.
-- **Dollar amounts on a live CLI:** parsers show Codex credits only when a currency is
+- **Dollar amounts on a live CLI** (parked by the owner on 2026-12-19): parsers show Codex credits only when a currency is
   present, and they do not show Grok on-demand totals or invent a Claude spend line. The
   field names are still not confirmed on real (anonymized) output. See
   `docs/limit-sources.md`.
@@ -238,13 +248,13 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 - **AgenticOS bridge, live check:** the client is implemented and tested against a fake
   local server. It has not been pointed at a running AgenticOS. Confirm ports `7700` and
   `7701` and that a manual refresh updates both the dashboard and the widget.
-- **Antigravity install command:** no documented Windows one-liner was readable, so the
-  panel offers "Open install page" instead of an Install button. Add `installCommand` when
-  Google documents one.
 - **Taskbar bar spot:** the default spot on the taskbar is a guess (176 px for the Widgets
   button, 230 px kept free before the centered icons). Finding the Start button through UI
   Automation would place it exactly; decide after the owner's Windows test.
 - **Code signing:** an unsigned installer triggers SmartScreen. Decide later.
-- **Logins per folder:** AgenticOS keeps a separate CLI login per instance
-  (`CODEX_HOME`, Claude config folder). The widget uses the CLIs' default folders unless a
-  provider config sets environment variables.
+- **Antigravity login folder:** `agy` documents no variable for its login folder, so it
+  has no Login folder field. Add `setup.loginFolder` to `antigravity.json` when Google
+  documents one.
+- **Console flash from `agy`'s updater:** documented in Settings → Help and README (default
+  terminal = Windows Console Host). A code fix (run `agy` without its updater) only if the
+  owner asks.

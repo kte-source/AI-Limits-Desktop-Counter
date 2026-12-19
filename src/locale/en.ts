@@ -146,6 +146,18 @@ export const en = {
   hideProvider: "Hide",
   showProviderAction: "Show",
   setupToggle: (name: string) => `Setup for ${name}`,
+  loginFolder: "Login folder",
+  loginFolderDefault: "Use default",
+  loginFolderHelp: (env: string, fallback: string) =>
+    `Empty uses the CLI's own folder (${fallback}). Another folder keeps a separate login: Log in and every read set ${env} to it.`,
+  loginFolderNone: (program: string) =>
+    `${program} has no documented setting for its login folder, so it always uses its own default.`,
+  loginFolderInvalid: "Use a full path such as D:\\Logins\\codex or %USERPROFILE%\\.codex-work, without quotes.",
+  helpSection: "Help",
+  helpKnownIssues: "Known issues",
+  helpConsoleFlashTitle: "A console window flashes now and then",
+  helpConsoleFlash:
+    "Antigravity's agy starts its own updater (agy.exe --bg-updater) about every 15 minutes, also during the widget's read. When Windows Terminal is the default terminal app, that window opens outside the widget's hidden desktop and flashes. Fix: in Windows Terminal open Settings › Startup › Default terminal application and choose Windows Console Host.",
 };
 
 export type Strings = typeof en;

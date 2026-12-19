@@ -5,6 +5,7 @@ mod cache;
 mod command;
 mod config;
 mod dock;
+mod login;
 mod model;
 mod readers;
 mod schedule;
@@ -25,7 +26,8 @@ pub use config::{
 };
 pub use dock::{bar_rect, bottom_taskbar, dock_position, fit_height, settle_band, strip_band, BarPlace, BarSpot, Dock, Rect, STRIP_HEIGHT};
 pub use model::*;
-pub use readers::{child_path, locate_program, read_provider, set_extra_path, ReadReport};
+pub use login::{login_folder, with_login_folder, LoginFolder};
+pub use readers::{child_path, locate_program, read_provider, read_provider_in, set_extra_path, ReadReport};
 pub use schedule::{after_failure, after_success, due, slot_at_start, Slot};
 pub use snapshot::{assemble, embedded_demo, DemoFile};
 pub use startup::startup_command;

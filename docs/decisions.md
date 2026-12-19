@@ -409,3 +409,32 @@ released to `main` (`Release build-YYMMDD.X`), which builds the executable. Noth
 to `main` that is not already on `dev`. `build-261212.0` broke this order and was merged
 back into `dev` as `dev-261212.0`.
 
+
+## 2026-12-19: A login folder per provider, set in the setup panel
+
+The owner asked to finish the open issue "logins per folder". AgenticOS keeps a CLI login
+per instance; the widget only had `command.env` in a provider file. A provider file now
+names the variable that moves its CLI's login folder (`setup.loginFolder`: `CODEX_HOME`,
+`CLAUDE_CONFIG_DIR`, `GROK_HOME`, from each CLI's documentation), and the setup panel shows
+a **Login folder** field for it. The value lives in the user's `settings.json`
+(`loginFolders`), not in the provider file, so it survives a provider file update. Log in
+creates the folder and runs the CLI with the variable set; every read sets it too. Empty
+keeps the CLI's default folder. A folder that does not exist, or a value that is not a
+full path, is the row's issue: the read never falls back to the default login, because
+the numbers would then belong to another account. `agy` documents no such variable, so
+Antigravity has no field and the panel says why. The widget still never points at
+AgenticOS's instance folders on its own (decision 2026-12-11); a user may type any folder.
+
+## 2026-12-19: Console flash from agy's updater is documented, not fixed
+
+`agy` starts `agy.exe --bg-updater` about every 15 minutes, also during the widget's read.
+With Windows Terminal as the default terminal app its console opens outside the hidden
+desktop and flashes. The owner confirmed that choosing Windows Console Host as the default
+terminal stops it and chose no code fix for now. Settings has a new **Help** section
+(known issues) and the README says the same.
+
+## 2026-12-19: Antigravity keeps "Open install page"
+
+The owner is fine with the setup panel offering "Open install page" for Antigravity instead
+of an Install button, so the open issue is closed. Dollar amounts on live CLIs are parked
+until the owner brings them up again.

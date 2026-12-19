@@ -36,6 +36,11 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
       finishes, **Log in** finds the new CLI without restarting the widget.
 - [ ] **Log in** opens a terminal with the CLI's login and the browser sign-in; **Check
       now** then shows the limits. With the CLI missing, the panel says "not installed".
+- [ ] Settings → OpenAI → **Login folder** `D:\Logins\codex` (any empty folder), Enter,
+      **Log in**: the folder is created and the login lands there (`auth.json` inside);
+      **Check now** reads with it. A folder that does not exist shows "does not exist" on
+      the row. **Use default** goes back to `%USERPROFILE%\.codex`. Same for Anthropic
+      (`CLAUDE_CONFIG_DIR`) and xAI (`GROK_HOME`).
 - [ ] Manual refresh updates the widget. With AgenticOS open it also updates that dashboard.
 - [ ] **Start with Windows** creates
       `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value

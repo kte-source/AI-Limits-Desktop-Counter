@@ -31,5 +31,6 @@
     "prefer": "stable"
   },
   "demo": false,
-  "checkUpdates": true
+  "checkUpdates": true,
+  "loginFolders": {}
 }

@@ -385,3 +385,23 @@ button { cursor: pointer; }
 .bar-window[data-soon="true"] .bar-reset { color: rgb(var(--accent-rgb)); font-weight: 700; }
 .bar-meter .plasma { width: 100%; min-width: 34px; }
 .bar-shell[data-place="on-taskbar"] .bar-meter .plasma { width: 100%; min-width: 30px; }
+
+/* Login folder in a provider's setup panel. */
+.login-folder { display: flex; flex-direction: column; gap: 4px; }
+.login-folder .row { grid-template-columns: auto minmax(0, 1fr); }
+.login-folder .field { font-size: var(--fs-small); }
+.login-folder .field[aria-invalid="true"] { border-color: var(--st-critical); }
+.login-folder .link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--accent-rgb));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* Help section: known issues. */
+.help-item { display: flex; flex-direction: column; gap: 2px; }
+.help-title { margin: 0; color: var(--text-1); font-weight: 600; }
+.help-item .foot { margin: 0; line-height: 1.45; }

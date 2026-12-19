@@ -13,7 +13,7 @@ use ai_limits_core::{CREATE_NEW_CONSOLE, CREATE_NO_WINDOW};
 use ai_limits_core::{
     after_failure, after_success, assemble, choose_instance, copy_missing, dir_stamp,
     bar_rect, dock_position, fit_height as fit_height_rect, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
-    load_config, locate_program, merge_reading, build_command, probe, terminal_line, read_limits, read_provider,
+    load_config, locate_program, merge_reading, build_command, probe, terminal_line, read_limits, read_provider_in,
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
     BarPlace, BarSpot, BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
@@ -362,7 +362,7 @@ impl Host {
     fn read_clis(self: &Host, refresh: &Refresh) {
         let _gate = lock(&self.cli_gate);
         let now = Utc::now();
-        let (skip, refresh_settings, providers, selected) = {
+        let (skip, refresh_settings, providers, selected, folders) = {
             let model = lock(&self.model);
             let connected = model.was_connected && model.config.settings.bridge.enabled;
             (
@@ -370,6 +370,7 @@ impl Host {
                 model.config.settings.refresh.clone(),
                 model.config.providers.clone(),
                 model.config.settings.providers.clone(),
+                model.config.settings.login_folders.clone(),
             )
         };
         if skip {
@@ -432,7 +433,7 @@ impl Host {
         }
         for (provider, slot) in planned {
             let id = provider.id.clone();
-            let report = read_provider(&provider, now);
+            let report = read_provider_in(&provider, &folders, now);
             if let Some(issue) = &report.snapshot.issue {
                 let detail = issue.detail.clone().unwrap_or_default();
                 log_line(&self.user, &format!("{id}: {} {detail}", issue.code));
@@ -832,14 +833,18 @@ fn refresh_registry_path() {
 /// browser login, and closes it when done.
 #[tauri::command(async)]
 fn run_provider_setup(host: State<std::sync::Arc<Host>>, id: String, step: String) -> Result<(), String> {
-    let provider = {
+    let (provider, folders) = {
         let model = lock(&host.model);
-        model.config.providers.iter().find(|provider| provider.id == id).cloned()
+        (
+            model.config.providers.iter().find(|provider| provider.id == id).cloned(),
+            model.config.settings.login_folders.clone(),
+        )
     };
     let Some(provider) = provider else {
         return Err(format!("unknown provider '{id}'"));
     };
-    let result = setup_launch(&provider, &step).and_then(|(title, program, args, env)| {
+    let result = login_folder_for(&provider, &folders, &step)
+        .and_then(|provider| setup_launch(&provider, &step)).and_then(|(title, program, args, env)| {
         log_line(&host.user, &format!("{id}: {step}: {program} {}", args.join(" ")));
         open_terminal(&title, &program, &args, &env)
     });
@@ -850,6 +855,26 @@ fn run_provider_setup(host: State<std::sync::Arc<Host>>, id: String, step: Strin
 }
 
 type Launch = (String, String, Vec<String>, Vec<(String, String)>);
+
+/// The provider with its login folder applied (Log in only). Log in creates the folder, so
+/// the CLI signs in there and later reads find the login.
+fn login_folder_for(
+    provider: &ProviderConfig,
+    folders: &std::collections::BTreeMap<String, String>,
+    step: &str,
+) -> Result<ProviderConfig, String> {
+    if step != "login" {
+        return Ok(provider.clone());
+    }
+    match ai_limits_core::login_folder(provider, folders, |key| std::env::var(key).ok())? {
+        None => Ok(provider.clone()),
+        Some(folder) => {
+            std::fs::create_dir_all(&folder.path)
+                .map_err(|err| format!("cannot create {}: {err}", folder.path.display()))?;
+            Ok(ai_limits_core::with_login_folder(provider, &folder))
+        }
+    }
+}
 
 fn setup_launch(provider: &ProviderConfig, step: &str) -> Result<Launch, String> {
     refresh_registry_path();

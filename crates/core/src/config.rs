@@ -648,6 +648,7 @@ fn hard_settings() -> Settings {
         },
         demo: false,
         check_updates: true,
+        login_folders: Default::default(),
     }
 }
 
