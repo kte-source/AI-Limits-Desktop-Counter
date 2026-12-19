@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 #[cfg(windows)]
-use ai_limits_core::{CREATE_NEW_CONSOLE, CREATE_NO_WINDOW};
+use ai_limits_core::CREATE_NEW_CONSOLE;
 use ai_limits_core::{
     after_failure, after_success, assemble, choose_instance, copy_missing, dir_stamp,
     bar_rect, dock_position, fit_height as fit_height_rect, due, embedded_demo, embedded_version_label, export_embedded, load_cache,

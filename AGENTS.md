@@ -129,6 +129,9 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261219.2` (released to `main` at the owner's request, via `dev-261219.2`), `claude/project-thread-v4x7ho`:
+  the unused `CREATE_NO_WINDOW` import that warned in the owner's Windows build is gone;
+  `main` (`build-261219.1`) merged back. Checked here: Windows CI.
 - `build-261219.1` (released to `main` at the owner's request, via `dev-261219.1`),
   `claude/project-thread-v4x7ho`: **login folder per provider**. The setup panel of Claude
   Code, Codex and Grok has a Login folder field (`settings.json` `loginFolders`); Log in
