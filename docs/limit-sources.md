@@ -60,8 +60,11 @@ Answers locally, no model turn (`num_turns: 0`). Confirmed on Windows:
 - Lines match `^(.+?): (\d+(\.\d+)?)% used( · resets (.*))?$`. "Current session" is the
   5-hour window, "Current week (all models)" the weekly one; "Current week (<family>)"
   is an extra weekly window labeled with that family.
-- The reset text is a wall-clock time in the named time zone; convert it with that zone,
-  rolling over to next year when needed.
+- The reset text is a wall-clock time in the named time zone. Its wording changes between
+  CLI versions and systems: `Jan 3, 10am`, `Jan 3 at 10am`, `Jan 3, 2027, 10am` (a year when
+  it is not the current one) and a time alone (`10am`) are all read. Without a year, take the
+  date nearest to now. A text the parser does not know keeps the percent and shows
+  `unknown reset time: …` on the row. No reset text at all (an unused window) is normal.
 - Without a Pro/Max login the same command prints a cost summary ("Estimated cost: …"):
   report `no subscription`, do not retry.
 - **Money (unverified):** the status line data that Claude Code passes to a `statusLine`
