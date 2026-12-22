@@ -469,3 +469,11 @@ across shell calls. Tray → **Bring back widget** (`bring-back`) does the same 
 hand and is added to old tray files when they load. Two log findings were fixed with it:
 the app's state files (`cache.json`, `window.json`, `taskbar.json`) no longer count as a
 config change (the whole config reloaded every minute), and `log.txt` rotates at 5 MB.
+
+## 2026-12-22: Reset times are read tolerantly, unknown ones are reported
+
+Claude Code's `/usage` is text for people and its date wording comes from the runtime, so it
+changes without notice (`Jan 3, 10am`, `Jan 3 at 10am`). The parser accepts the known
+wordings. When it meets a new one it keeps the percent and puts `unknown reset time: …` on
+the row, instead of dropping the countdown silently. A date without a year is the one nearest
+to now, so a reset that has just passed is not shown as a year away.

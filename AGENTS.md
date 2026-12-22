@@ -129,6 +129,12 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `claude/project-thread-6d7s4l` (pushed, not merged): **Claude Code reset times are read in
+  every known wording**. The parser knew only `Jan 3, 10am`; `Jan 3 at 10am` (seen in public
+  reports of newer CLI versions), a date with a year (resets after New Year) and a time alone
+  silently lost the countdown. An unknown text now shows `unknown reset time: …` on the row.
+  Checked here: `cargo test -p ai-limits-core`. **Untested on Windows:** a live read; the
+  wording the owner's CLI prints was not seen, so the cause there is inferred.
 - `build-261219.3` (released to `main` at the owner's request, via `dev-261219.3`),
   `claude/project-thread-baty3i`: **the widget repairs itself after display sleep**. A
   watchdog thread (`crates/core/src/watchdog.rs` decides, `watch_displays` polls) places
