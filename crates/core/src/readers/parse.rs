@@ -51,16 +51,21 @@ pub fn parse_claude(stdout: &str, now: DateTime<Utc>) -> Parsed {
         return Parsed::issue("no-subscription", None, true);
     }
     let mut windows = Vec::new();
+    let mut unread = None;
     for line in text.lines() {
         let Some((label, used, reset)) = usage_line(line.trim()) else {
             continue;
         };
         let (id, shown) = claude_window(&label);
+        let resets_at = reset.as_deref().and_then(|text| parse_reset(text, now));
+        if resets_at.is_none() && unread.is_none() {
+            unread = reset;
+        }
         windows.push(WindowReading {
             id,
             label: shown,
             used,
-            resets_at: reset.as_deref().and_then(|text| parse_reset(text, now)),
+            resets_at,
         });
     }
     if windows.is_empty() {
@@ -72,6 +77,11 @@ pub fn parse_claude(stdout: &str, now: DateTime<Utc>) -> Parsed {
     }
     Parsed {
         windows,
+        // The percentages are good, but a countdown must not disappear without a word.
+        issue: unread.map(|text| Issue {
+            code: "message".into(),
+            detail: Some(short(&format!("unknown reset time: {text}"))),
+        }),
         ..Parsed::empty()
     }
 }
@@ -130,30 +140,52 @@ fn family(label: &str) -> Option<String> {
     }
 }
 
+/// The reset text of `/usage`. The CLI builds it with the runtime's own date formatting, so
+/// the wording differs between versions and systems: `Jan 1, 3:20am (Zone)`,
+/// `Jan 1 at 3:20am (Zone)`, `Jan 1, 2027, 3:20am (Zone)`, `3:20am (Zone)`.
 pub fn parse_reset(text: &str, now: DateTime<Utc>) -> Option<String> {
-    let (when, zone) = text.rsplit_once(" (")?;
-    let zone = zone.trim().trim_end_matches(')');
-    let tz: Tz = zone.parse().ok()?;
-    let (date, time) = when.trim().split_once(',')?;
-    let mut parts = date.split_whitespace();
-    let month = month_number(parts.next()?)?;
-    let day: u32 = parts.next()?.parse().ok()?;
-    let (hour, minute) = clock(time.trim())?;
-    let year = now.year();
-    let utc = zoned(tz, year, month, day, hour, minute)?;
-    let utc = if utc <= now {
-        zoned(tz, year + 1, month, day, hour, minute)?
-    } else {
-        utc
+    let (when, zone) = text.rsplit_once('(')?;
+    let tz: Tz = zone.trim().trim_end_matches(')').trim().parse().ok()?;
+    // `split_whitespace` also splits on the narrow no-break space some systems put before am/pm.
+    let words = when.replace(',', " ").to_ascii_lowercase();
+    let mut words: Vec<&str> = words.split_whitespace().filter(|word| *word != "at").collect();
+    let suffix = match words.last() {
+        Some(&"am") | Some(&"pm") => words.pop()?,
+        _ => "",
+    };
+    let (hour, minute) = clock(&format!("{}{suffix}", words.pop()?))?;
+    let local = now.with_timezone(&tz);
+    let utc = match words[..] {
+        // A time alone is the next time the clock shows it.
+        [] => [local.date_naive(), local.date_naive().succ_opt()?]
+            .into_iter()
+            .filter_map(|day| zoned(tz, day.year(), day.month(), day.day(), hour, minute))
+            .find(|time| *time > now)?,
+        // Without a year it is the nearest such date: a reset that has just passed must not
+        // turn into one a year away.
+        [month, day] => {
+            let (month, day) = (month_number(month)?, day.parse().ok()?);
+            (local.year() - 1..=local.year() + 1)
+                .filter_map(|year| zoned(tz, year, month, day, hour, minute))
+                .min_by_key(|time| (*time - now).num_seconds().abs())?
+        }
+        [month, day, year] => zoned(
+            tz,
+            year.parse().ok()?,
+            month_number(month)?,
+            day.parse().ok()?,
+            hour,
+            minute,
+        )?,
+        _ => return None,
     };
     Some(utc.to_rfc3339_opts(SecondsFormat::Secs, true))
 }
 
 fn zoned(tz: Tz, year: i32, month: u32, day: u32, hour: u32, minute: u32) -> Option<DateTime<Utc>> {
-    match tz.with_ymd_and_hms(year, month, day, hour, minute, 0) {
-        chrono::LocalResult::Single(local) => Some(local.with_timezone(&Utc)),
-        _ => None,
-    }
+    tz.with_ymd_and_hms(year, month, day, hour, minute, 0)
+        .earliest()
+        .map(|local| local.with_timezone(&Utc))
 }
 
 fn clock(text: &str) -> Option<(u32, u32)> {
@@ -950,7 +982,7 @@ mod tests {
         assert!((parsed.windows[0].used - 0.26).abs() < 0.001);
         assert_eq!(
             parsed.windows[0].resets_at.as_deref(),
-            Some("2027-01-01T02:20:00Z")
+            Some("2026-01-01T02:20:00Z")
         );
         assert_eq!(parsed.windows[1].id, "seven_day");
         assert!((parsed.windows[1].used - 0.80).abs() < 0.001);
@@ -960,6 +992,39 @@ mod tests {
         );
         assert_eq!(parsed.windows[2].label, "Week · Opus");
         assert!(parsed.money.is_empty());
+    }
+
+    #[test]
+    fn claude_reset_times_are_read_in_every_wording() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 28, 10, 0, 0).unwrap();
+        for (text, expected) in [
+            ("Dec 28, 3:20pm (Europe/Warsaw)", "2026-12-28T14:20:00Z"),
+            ("Dec 28 at 3:20pm (Europe/Warsaw)", "2026-12-28T14:20:00Z"),
+            ("Dec 28 at 3:20\u{202f}PM (Europe/Warsaw)", "2026-12-28T14:20:00Z"),
+            ("3:20pm (Europe/Warsaw)", "2026-12-28T14:20:00Z"),
+            ("3am (Europe/Warsaw)", "2026-12-29T02:00:00Z"),
+            ("Jan 2 at 10am (Europe/Warsaw)", "2027-01-02T09:00:00Z"),
+            ("Jan 2, 2027, 10am (Europe/Warsaw)", "2027-01-02T09:00:00Z"),
+            ("Jan 2, 2027 at 10am (Europe/Warsaw)", "2027-01-02T09:00:00Z"),
+            // Just passed: not a year away.
+            ("Dec 28, 10:59am (Europe/Warsaw)", "2026-12-28T09:59:00Z"),
+        ] {
+            assert_eq!(parse_reset(text, now).as_deref(), Some(expected), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_claude_reset_time_keeps_the_percent_and_says_so() {
+        let parsed = parse_claude(
+            r#"{"result":"Current session: 26% used · resets someday\nCurrent week (all models): 0% used"}"#,
+            now(),
+        );
+        assert_eq!(parsed.windows.len(), 2);
+        assert!(parsed.windows[0].resets_at.is_none());
+        let detail = parsed.issue.unwrap().detail.unwrap();
+        assert_eq!(detail, "unknown reset time: someday");
+        // No reset text at all (an unused window) is not an error.
+        assert!(parse_claude("Current session: 0% used", now()).issue.is_none());
     }
 
     #[test]
