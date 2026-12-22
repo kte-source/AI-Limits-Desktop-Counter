@@ -102,6 +102,9 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
       `Update-Stable.cmd` says "Already at build-…".
 - [ ] A folder on `dev` (or a task branch) with a newer commit on GitHub: ⇧ opens a
       terminal that fetches, rebuilds and restarts the widget.
-- [ ] Settings → Check for updates off: no ⇧ and no "update" lines in `log.txt` after a
+- [ ] Tray → Check for updates (also in the right-click menu, also with an older
+      `tray.json`) opens Settings at the update line and shows the answer; Check now does
+      the same. With the network off it says why the check failed.
+- [ ] Settings → Check for updates off: no ⇧ and no "update available" or "update check" lines in `log.txt` after a
       restart.
 - [ ] No console window flashes during the check.

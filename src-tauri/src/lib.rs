@@ -586,36 +586,50 @@ fn watch_updates(app: AppHandle, host: std::sync::Arc<Host>) {
                 next = std::time::Instant::now() + UPDATE_RETRY;
                 continue;
             }
-            let own = lock(&host.model).version.clone();
-            let result = check_update(&channel, &own);
-            let ok = result.is_ok();
-            let changed = {
-                let mut state = lock(&host.update);
-                let before = state.info.clone();
-                match result {
-                    Ok(found) => {
-                        state.info.available = found.is_some();
-                        state.info.label = found.as_ref().map(|item| item.label().to_string());
-                        state.info.kind = found.as_ref().map(|item| item.kind().to_string());
-                        state.info.error = None;
-                        state.found = found;
-                    }
-                    Err(err) => {
-                        log_line(&host.user, &format!("update check failed: {err}"));
-                        // A failed check keeps an update found earlier; the error stays in the log.
-                    }
-                }
-                state.info != before
-            };
-            if changed {
-                if let Some(label) = lock(&host.update).info.label.clone() {
-                    log_line(&host.user, &format!("update available: {label}"));
-                }
-                emit(&app, &host.assemble());
-            }
+            let ok = run_update_check(&app, &host, &channel);
             next = std::time::Instant::now() + if ok { UPDATE_EVERY } else { UPDATE_RETRY };
         }
     });
+}
+
+/// Asks GitHub once and shows the answer: the Update button, and the line in Settings.
+/// Returns whether GitHub answered. Does nothing while a check or an update is running.
+fn run_update_check(app: &AppHandle, host: &std::sync::Arc<Host>, channel: &Channel) -> bool {
+    {
+        let mut state = lock(&host.update);
+        if state.info.busy || state.info.checking {
+            return true;
+        }
+        state.info.checking = true;
+    }
+    emit(app, &host.assemble());
+    let own = lock(&host.model).version.clone();
+    let result = check_update(channel, &own);
+    match &result {
+        Ok(Some(found)) => log_line(&host.user, &format!("update available: {}", found.label())),
+        Ok(None) => log_line(&host.user, "update check: this is the newest build"),
+        Err(err) => log_line(&host.user, &format!("update check failed: {err}")),
+    }
+    let ok = result.is_ok();
+    {
+        let mut state = lock(&host.update);
+        state
+            .info
+            .record_check(&result, &Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
+        if let Ok(found) = result {
+            state.found = found;
+        }
+    }
+    emit(app, &host.assemble());
+    ok
+}
+
+/// Check now in Settings. Asks also when the automatic check is off: the user clicked it.
+/// A failed check is part of the snapshot (`update.checkError`).
+#[tauri::command(async)]
+fn check_updates(app: AppHandle, host: State<std::sync::Arc<Host>>) -> Snapshot {
+    run_update_check(&app, host.inner(), &build_channel());
+    host.assemble()
 }
 
 fn describe_channel(channel: &Channel) -> String {
@@ -822,7 +836,7 @@ fn open_provider_setup(app: AppHandle, id: String) -> Result<(), String> {
     if !is_id(&id) {
         return Err(format!("unknown provider '{id}'"));
     }
-    open_settings_at(&app, Some(&id));
+    open_settings_at(&app, SettingsSpot::Provider(&id));
     Ok(())
 }
 
@@ -1105,22 +1119,36 @@ fn heartbeat(window: WebviewWindow, host: State<std::sync::Arc<Host>>) {
 }
 
 fn open_settings(app: &AppHandle) {
-    open_settings_at(app, None);
+    open_settings_at(app, SettingsSpot::Top);
 }
 
-fn open_settings_at(app: &AppHandle, provider: Option<&str>) {
+/// The part of the settings window to show.
+enum SettingsSpot<'a> {
+    Top,
+    Provider(&'a str),
+    Updates,
+}
+
+fn open_settings_at(app: &AppHandle, spot: SettingsSpot) {
     if let Some(window) = app.get_webview_window("settings") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
-        if let Some(id) = provider {
-            let _ = app.emit_to("settings", "focus-provider", id.to_string());
+        match spot {
+            SettingsSpot::Top => {}
+            SettingsSpot::Provider(id) => {
+                let _ = app.emit_to("settings", "focus-provider", id.to_string());
+            }
+            SettingsSpot::Updates => {
+                let _ = app.emit_to("settings", "focus-updates", ());
+            }
         }
         return;
     }
-    let url = match provider {
-        Some(id) => format!("index.html?view=settings&provider={id}"),
-        None => "index.html?view=settings".to_string(),
+    let url = match spot {
+        SettingsSpot::Provider(id) => format!("index.html?view=settings&provider={id}"),
+        SettingsSpot::Updates => "index.html?view=settings&section=updates".to_string(),
+        SettingsSpot::Top => "index.html?view=settings".to_string(),
     };
     let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
         .title("AI Limits Settings")
@@ -2386,6 +2414,13 @@ fn run_action(app: &AppHandle, host: &std::sync::Arc<Host>, action: &str) {
                 emit(&app, &snapshot);
             });
         }
+        "check-updates" => {
+            // The answer shows in Settings, so a check that finds nothing is visible too.
+            open_settings_at(app, SettingsSpot::Updates);
+            let host = host.clone();
+            let app = app.clone();
+            std::thread::spawn(move || run_update_check(&app, &host, &build_channel()));
+        }
         other if other.starts_with("refresh:") => {
             let id = other.trim_start_matches("refresh:").to_string();
             let host = host.clone();
@@ -2524,6 +2559,7 @@ pub fn run() {
             fit_height,
             hide_widget,
             apply_update,
+            check_updates,
             heartbeat
         ])
         .build(tauri::generate_context!())

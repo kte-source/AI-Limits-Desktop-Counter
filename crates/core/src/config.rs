@@ -284,16 +284,17 @@ fn migrate_user_file(name: &str, value: &mut Value, migrations: &mut Vec<String>
         "tray.json" => {
             if let Some(items) = value.get_mut("items") {
                 drop_retired_layout_options(items, migrations);
-                add_bring_back(items, migrations);
+                add_tray_action(items, migrations, "toggle-widget", "bring-back", "Bring back widget");
+                add_tray_action(items, migrations, "refresh-all", "check-updates", "Check for updates");
             }
         }
         _ => {}
     }
 }
 
-/// Tray files written before "Bring back widget" existed get it right after "Show / hide
-/// widget", so a widget lost after display sleep can be recovered without editing files.
-fn add_bring_back(items: &mut Value, migrations: &mut Vec<String>) {
+/// Tray files written before an action existed get it right after the `after` action, so
+/// the user has it without editing files. A menu without `after` stays as it is.
+fn add_tray_action(items: &mut Value, migrations: &mut Vec<String>, after: &str, action: &str, label: &str) {
     fn has(items: &[Value], action: &str) -> bool {
         items.iter().any(|item| {
             item.get("action").and_then(|v| v.as_str()) == Some(action)
@@ -304,20 +305,20 @@ fn add_bring_back(items: &mut Value, migrations: &mut Vec<String>) {
         })
     }
     let Some(list) = items.as_array_mut() else { return };
-    if has(list, "bring-back") {
+    if has(list, action) {
         return;
     }
     let Some(at) = list
         .iter()
-        .position(|item| item.get("action").and_then(|v| v.as_str()) == Some("toggle-widget"))
+        .position(|item| item.get("action").and_then(|v| v.as_str()) == Some(after))
     else {
         return;
     };
     list.insert(
         at + 1,
-        serde_json::json!({ "type": "action", "label": "Bring back widget", "action": "bring-back" }),
+        serde_json::json!({ "type": "action", "label": label, "action": action }),
     );
-    migrations.push("tray.json: added \"Bring back widget\" after \"Show / hide widget\"".into());
+    migrations.push(format!("tray.json: added \"{label}\" after {after}"));
 }
 
 fn drop_retired_layout_options(items: &mut Value, migrations: &mut Vec<String>) {
@@ -790,6 +791,27 @@ mod tests {
         .unwrap();
         let loaded = load_config(&repo_defaults_dir(), &dir);
         assert_eq!(loaded.tray.items.len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_old_tray_file_gets_check_for_updates() {
+        let dir = scratch();
+        fs::write(
+            dir.join("tray.json"),
+            r#"{"leftClick":"toggle-widget","items":[
+                {"type":"action","label":"Refresh now","action":"refresh-all"},
+                {"type":"action","label":"Quit","action":"quit"}
+            ]}"#,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        assert_eq!(loaded.tray.items.len(), 3);
+        match &loaded.tray.items[1] {
+            crate::model::TrayItem::Action { action, .. } => assert_eq!(action, "check-updates"),
+            other => panic!("expected check-updates, got {other:?}"),
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

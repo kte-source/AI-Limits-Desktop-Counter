@@ -54,11 +54,22 @@ function themes(): Theme[] {
   return [...BUILTIN_THEMES, extra];
 }
 
-/** `?update=1` previews the Update button, `?update=failed` its failed state. */
+/**
+ * `?update=1` previews the Update button, `?update=failed` its failed state. For Check now:
+ * `none` (this is the newest build), `checking` and `check-failed`.
+ */
 function browserUpdate(param: string | null): UpdateInfo {
-  if (!param) return { available: false, busy: false };
+  const checkedAt = demoFile.asOf;
+  if (!param) return { available: false, busy: false, checking: false };
+  if (param === "none") return { available: false, busy: false, checking: false, checkedAt };
+  if (param === "checking") return { available: false, busy: false, checking: true };
+  if (param === "check-failed") {
+    return { available: false, busy: false, checking: false, checkError: "GitHub answered 403 for /releases/latest" };
+  }
   return {
     available: true,
+    checking: false,
+    checkedAt,
     label: "build-261211.0",
     kind: "release",
     busy: param === "busy",
@@ -179,6 +190,7 @@ function useBrowserModel(active: boolean): Model {
       );
     },
     applyUpdate: () => setNote("desktop"),
+    checkUpdates: () => setNote("desktop"),
     openConfig: () => setNote("desktop"),
     openLog: () => setNote("desktop"),
     reloadConfig: () => setNote(null),
@@ -323,6 +335,10 @@ function useDesktopModel(active: boolean): Model {
     applyUpdate: () => {
       if (!active) return;
       void command("apply_update");
+    },
+    checkUpdates: () => {
+      if (!active) return;
+      void command("check_updates");
     },
     openConfig: () => {
       void command("open_config_folder");

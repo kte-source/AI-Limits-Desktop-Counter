@@ -34,8 +34,33 @@ pub struct UpdateInfo {
     pub kind: Option<String>,
     /// An update is being downloaded or started.
     pub busy: bool,
-    /// Why the last check or update failed (short; the full line is in the log).
+    /// Why the last update (not check) failed (short; the full line is in the log).
     pub error: Option<String>,
+    /// GitHub is being asked right now.
+    pub checking: bool,
+    /// When GitHub last answered (RFC 3339).
+    pub checked_at: Option<String>,
+    /// Why the last check failed. An update found earlier stays available.
+    pub check_error: Option<String>,
+}
+
+impl UpdateInfo {
+    /// Records what a check found, and when. A failure keeps an update found earlier and
+    /// the time of the last answer.
+    pub fn record_check(&mut self, result: &Result<Option<Found>, String>, at: &str) {
+        self.checking = false;
+        match result {
+            Ok(found) => {
+                self.available = found.is_some();
+                self.label = found.as_ref().map(|item| item.label().to_string());
+                self.kind = found.as_ref().map(|item| item.kind().to_string());
+                self.error = None;
+                self.checked_at = Some(at.to_string());
+                self.check_error = None;
+            }
+            Err(err) => self.check_error = Some(err.clone()),
+        }
+    }
 }
 
 /// Where this executable came from, fixed at build time.
@@ -301,7 +326,7 @@ fn api_json(path: &str) -> Result<Value, String> {
 /// Asks GitHub whether a newer build exists for this channel.
 pub fn check(channel: &Channel, own_build: &str) -> Result<Option<Found>, String> {
     match channel {
-        Channel::Unknown => Ok(None),
+        Channel::Unknown => Err("this build has no git information, so there is nothing to compare".into()),
         Channel::Release => match api_json("/releases/latest") {
             Ok(latest) => release_update(own_build, &latest),
             // No release published yet.
@@ -407,6 +432,28 @@ mod tests {
             other => panic!("unexpected {other:?}"),
         }
         assert_eq!(release_update("261210.6", &release("build-261210.6")).unwrap(), None);
+    }
+
+    #[test]
+    fn a_check_records_its_answer_and_a_failure_keeps_the_found_update() {
+        let mut info = UpdateInfo { checking: true, ..UpdateInfo::default() };
+        info.record_check(&release_update("261210.6", &release("build-261210.6")), "2026-12-10T10:00:00Z");
+        assert!(!info.checking && !info.available);
+        assert_eq!(info.checked_at.as_deref(), Some("2026-12-10T10:00:00Z"));
+        info.record_check(&release_update("261210.5", &release("build-261210.6")), "2026-12-10T11:00:00Z");
+        assert!(info.available);
+        assert_eq!(info.label.as_deref(), Some("build-261210.6"));
+        info.checking = true;
+        info.record_check(&Err("GitHub answered 403".into()), "2026-12-10T12:00:00Z");
+        assert!(!info.checking && info.available);
+        assert_eq!(info.checked_at.as_deref(), Some("2026-12-10T11:00:00Z"));
+        assert_eq!(info.check_error.as_deref(), Some("GitHub answered 403"));
+        assert_eq!(info.error, None);
+    }
+
+    #[test]
+    fn a_build_without_git_information_says_why_it_cannot_check() {
+        assert!(check(&Channel::Unknown, "261210.5").unwrap_err().contains("git information"));
     }
 
     #[test]

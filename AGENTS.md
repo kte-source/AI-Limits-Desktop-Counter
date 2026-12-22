@@ -129,6 +129,12 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `claude/project-thread-4y5rxl` (pushed, not merged): **check for updates by hand**. Tray →
+  Check for updates (`check-updates`, added to old `tray.json` files on load) and Settings →
+  Window → Check now ask GitHub at once and show the answer in Settings: newest build, found
+  (with an Update button) or why the check failed. Checked here: `cargo test --workspace`,
+  typecheck, build, Playwright shots (`check-updates-*.png`). **Untested on Windows:** the
+  tray item opening Settings at the answer and a live check.
 - `build-261222.1` (released to `main` at the owner's request, via `dev-261222.1`),
   `claude/project-thread-6d7s4l`: **the Claude Code countdown is back**,
   now with the cause confirmed in the owner's log (`build-261222.0` did not fix it). The CLI

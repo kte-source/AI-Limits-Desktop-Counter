@@ -110,7 +110,9 @@ committed.
   exists: a released build compares its build number with the newest GitHub Release, a
   build from source compares its commit with its branch. A newer build shows the Update
   button next to Refresh; nothing is downloaded or installed until it is clicked. A
-  build without git information (e.g. from a source ZIP) never checks. Off: no request.
+  build without git information (e.g. from a source ZIP) never checks. Off: no
+  automatic request. **Check now** under the switch and tray → **Check for updates** ask
+  at once, also while it is off, and show the answer in Settings.
 - `startWithWindows`: on Windows, the app writes or removes the Run value
   `AI Limits Desktop Counter` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
   The command is the current executable, quoted when the path contains spaces. On other
@@ -128,6 +130,7 @@ The tray menu is data. Items are shown in order.
     { "type": "action", "label": "Show / hide widget", "action": "toggle-widget" },
     { "type": "action", "label": "Bring back widget", "action": "bring-back" },
     { "type": "action", "label": "Refresh now", "action": "refresh-all" },
+    { "type": "action", "label": "Check for updates", "action": "check-updates" },
     { "type": "separator" },
     { "type": "toggle", "label": "Always on top", "setting": "window.alwaysOnTop" },
     { "type": "toggle", "label": "Lock position", "setting": "window.lockPosition" },
@@ -148,13 +151,14 @@ The tray menu is data. Items are shown in order.
 
 The same menu opens when you right-click the widget. A `tray.json` from an older build
 that has `toggle-widget` but no `bring-back` gets the Bring back item right after it when
-it loads (the file on disk is not changed).
+it loads, and one that has `refresh-all` but no `check-updates` gets Check for updates
+right after it (the file on disk is not changed).
 
 Item types:
 
 | type | fields | does |
 |---|---|---|
-| `action` | `action` | a built-in action: `toggle-widget`, `bring-back` (shows the widget and places it again from scratch, with a fresh app bar and a reloaded page), `refresh-all`, `refresh:<provider>`, `open-settings`, `open-config-folder`, `reload-config`, `open-log`, `quit` |
+| `action` | `action` | a built-in action: `toggle-widget`, `bring-back` (shows the widget and places it again from scratch, with a fresh app bar and a reloaded page), `refresh-all`, `refresh:<provider>`, `check-updates` (asks GitHub for a newer build now and shows the answer in Settings), `open-settings`, `open-config-folder`, `reload-config`, `open-log`, `quit` |
 | `toggle` | `setting` | flips a boolean in `settings.json` and shows a check mark |
 | `choice` | `setting`, `options` | a submenu with radio items for one setting |
 | `submenu` | `items` | nested items |

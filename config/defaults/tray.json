@@ -5,6 +5,7 @@
     { "type": "action", "label": "Show / hide widget", "action": "toggle-widget" },
     { "type": "action", "label": "Bring back widget", "action": "bring-back" },
     { "type": "action", "label": "Refresh now", "action": "refresh-all" },
+    { "type": "action", "label": "Check for updates", "action": "check-updates" },
     { "type": "separator" },
     { "type": "toggle", "label": "Always on top", "setting": "window.alwaysOnTop" },
     { "type": "toggle", "label": "Lock position", "setting": "window.lockPosition" },
