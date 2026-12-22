@@ -100,12 +100,12 @@ fn usage_line(line: &str) -> Option<(String, f64, Option<String>)> {
     let rest = rest.trim();
     let (num, after) = rest.split_once("% used")?;
     let used = (num.trim().parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0);
+    // Other parts may stand before the reset: `· 1h 5m of 5h · resets …`, `· day 3 of 7 · …`.
     let reset = after
-        .trim()
-        .strip_prefix('·')
+        .split('·')
         .map(str::trim)
-        .and_then(|text| text.strip_prefix("resets"))
-        .map(str::trim)
+        .find(|part| part.to_ascii_lowercase().starts_with("reset"))
+        .map(|part| part.strip_prefix("resets").unwrap_or(part).trim())
         .filter(|text| !text.is_empty())
         .map(str::to_string);
     Some((label.trim().to_string(), used, reset))
@@ -1011,6 +1011,20 @@ mod tests {
         ] {
             assert_eq!(parse_reset(text, now).as_deref(), Some(expected), "{text}");
         }
+    }
+
+    #[test]
+    fn claude_reset_is_found_after_the_elapsed_part() {
+        let parsed = parse_claude(
+            r#"{"result":"Current session: 12% used · 1h 5m of 5h · resets Jan 1, 3:20pm (Europe/Warsaw)\nCurrent week (all models): 34% used · day 3 of 7 · resets Jan 5, 10am (Europe/Warsaw)"}"#,
+            now(),
+        );
+        assert!(parsed.issue.is_none(), "{:?}", parsed.issue);
+        let resets: Vec<_> = parsed.windows.iter().map(|w| w.resets_at.as_deref()).collect();
+        assert_eq!(
+            resets,
+            [Some("2026-01-01T14:20:00Z"), Some("2026-01-05T09:00:00Z")]
+        );
     }
 
     #[test]

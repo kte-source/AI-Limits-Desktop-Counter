@@ -57,7 +57,9 @@ Answers locally, no model turn (`num_turns: 0`). Confirmed on Windows:
   "result": "You are currently using your subscription to power your Claude Code usage\n\nCurrent session: 26% used · resets Jan 1, 3:20am (Europe/Warsaw)\nCurrent week (all models): 80% used · resets Jan 3, 10am (Europe/Warsaw)" }
 ```
 
-- Lines match `^(.+?): (\d+(\.\d+)?)% used( · resets (.*))?$`. "Current session" is the
+- Lines are `<label>: <number>% used`, then optional parts separated by ` · `. Newer CLI
+  versions put the elapsed time first (`· 1h 5m of 5h · resets …`, `· day 3 of 7 · resets …`,
+  confirmed on Windows on 2026-12-22), so take the part that starts with `resets`. "Current session" is the
   5-hour window, "Current week (all models)" the weekly one; "Current week (<family>)"
   is an extra weekly window labeled with that family.
 - The reset text is a wall-clock time in the named time zone. Its wording changes between

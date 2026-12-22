@@ -129,6 +129,11 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `claude/project-thread-6d7s4l` (pushed, not merged): **the Claude Code countdown is back**,
+  now with the cause confirmed in the owner's log (`build-261222.0` did not fix it). The CLI
+  puts the elapsed time between the percent and the reset (`12% used · 1h 5m of 5h · resets
+  …`); the parser now looks for the `resets` part wherever it stands. Checked here: `cargo
+  test -p ai-limits-core`. **Untested on Windows:** the countdown in the widget.
 - `build-261222.0` (released to `main` at the owner's request, via `dev-261222.0`),
   `claude/project-thread-6d7s4l`: **Claude Code reset times are read in every known wording**. The parser knew only `Jan 3, 10am`; `Jan 3 at 10am` (seen in public
   reports of newer CLI versions), a date with a year (resets after New Year) and a time alone
