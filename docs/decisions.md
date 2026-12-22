@@ -477,3 +477,14 @@ changes without notice (`Jan 3, 10am`, `Jan 3 at 10am`). The parser accepts the 
 wordings. When it meets a new one it keeps the percent and puts `unknown reset time: …` on
 the row, instead of dropping the countdown silently. A date without a year is the one nearest
 to now, so a reset that has just passed is not shown as a year away.
+
+## 2026-12-22: Check for updates by hand
+
+After a release the owner had to wait up to 6 hours, or restart the widget, for the Update
+button, and asked for a manual check. Tray → **Check for updates** (`check-updates`, added
+to old tray files when they load) and **Check now** in Settings → Window ask GitHub at once.
+The tray item opens Settings at the answer, because "this is the newest build" would
+otherwise be invisible. Both work while the automatic check is off: the click is the
+consent. A failed check, automatic or manual, now shows its reason in Settings; before it
+was only in the log. The build is compared as before: a release with the newest GitHub
+Release, a source build with its own branch.

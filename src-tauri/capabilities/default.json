@@ -23,6 +23,7 @@
     "allow-fit-height",
     "allow-hide-widget",
     "allow-apply-update",
+    "allow-check-updates",
     "allow-heartbeat"
   ]
 }

@@ -278,6 +278,23 @@ try {
   await page.locator('.update-button[data-failed="true"]').waitFor();
   await page.screenshot({ path: `${out}/update-failed.png` });
 
+  // Check now in Settings: every answer is visible, and tray → Check for updates lands on it.
+  await page.setViewportSize({ width: 560, height: 780 });
+  for (const [state, text] of [
+    ["none", "is the newest build. Checked at 11:00."],
+    ["1", "build-261211.0 is available."],
+    ["check-failed", "The check failed: GitHub answered 403"],
+  ]) {
+    await open(`?view=settings&demo=1&section=updates&update=${state}`);
+    const answer = page.locator("#updates").getByText(text, { exact: false });
+    await answer.waitFor();
+    const box = await answer.boundingBox();
+    if (!box || box.y < 0 || box.y + box.height > 780) throw new Error(`the update answer (${state}) is off screen`);
+    await page.screenshot({ path: `${out}/check-updates-${state === "1" ? "found" : state}.png` });
+  }
+  await open("?view=settings&demo=1&section=updates&update=checking");
+  if (!(await page.getByRole("button", { name: "Checking…" }).isDisabled())) throw new Error("Check now can be clicked while checking");
+
   await page.setViewportSize({ width: 900, height: 1100 });
   await open("?view=settings&demo=1");
   await page.getByLabel("Docked bar").selectOption("above-taskbar");
