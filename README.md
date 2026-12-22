@@ -89,8 +89,10 @@ softly. Nothing is installed until you click it:
   `Update-Dev.cmd`: fetch, rebuild, restart.
 
 The widget asks GitHub (`api.github.com`) 20 seconds after it starts and then every 6
-hours. Settings → Window → **Check for updates** turns this off; then the button never
-shows. The check and its result are in `log.txt`.
+hours. To ask at once, choose **Check for updates** in the tray menu (or right-click the
+widget), or press **Check now** in Settings → Window; the answer shows there. The
+**Check for updates** switch in Settings turns the automatic check off. Every check and its
+result are in `log.txt`.
 
 The scripts do the same from the folder. Switching branches needs
 [Git for Windows](https://git-scm.com) (`winget install -e --id Git.Git`) and Node.js.

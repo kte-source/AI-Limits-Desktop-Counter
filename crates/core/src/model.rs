@@ -13,6 +13,7 @@ pub const TRAY_ACTIONS: &[&str] = &[
     "toggle-widget",
     "bring-back",
     "refresh-all",
+    "check-updates",
     "open-settings",
     "open-config-folder",
     "reload-config",

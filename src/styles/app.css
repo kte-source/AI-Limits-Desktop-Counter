@@ -346,6 +346,7 @@ button { cursor: pointer; }
 }
 .actions .choice:disabled { opacity: 0.5; cursor: progress; }
 .setup-command { color: var(--text-3); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.update-check { display: grid; gap: 8px; margin-top: 8px; }
 .setup-status { color: var(--st-good); }
 .setup-status.error { color: var(--st-critical); }
 .error-screen { padding: 24px; }

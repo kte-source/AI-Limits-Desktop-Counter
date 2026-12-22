@@ -142,7 +142,14 @@ export interface UpdateInfo {
   /** `release` (download) or `source` (fetch and build). */
   kind?: "release" | "source" | null;
   busy: boolean;
+  /** Why the last update failed. */
   error?: string | null;
+  /** GitHub is being asked right now. */
+  checking: boolean;
+  /** When GitHub last answered. */
+  checkedAt?: string | null;
+  /** Why the last check failed. */
+  checkError?: string | null;
 }
 
 export type ResizeEdge = "North" | "South" | "East" | "West" | "NorthEast" | "NorthWest" | "SouthEast" | "SouthWest";
@@ -158,6 +165,8 @@ export interface Model {
   refresh: () => void;
   /** The Update button: installs the newer build the backend found. */
   applyUpdate: () => void;
+  /** Check now: asks GitHub for a newer build at once. */
+  checkUpdates: () => void;
   /** Resolves once the read is done (also when it failed). */
   refreshProvider: (id: string) => Promise<void>;
   openConfig: () => void;

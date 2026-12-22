@@ -45,6 +45,30 @@ export function Settings({ model, strings }: Props) {
   }, [model.desktop]);
 
   const ready = Boolean(snapshot);
+
+  // Tray → Check for updates: show the answer. The window may be opening or already open.
+  useEffect(() => {
+    if (!ready) return;
+    const show = () => document.getElementById("updates")?.scrollIntoView({ block: "center" });
+    if (new URLSearchParams(window.location.search).get("section") === "updates") show();
+    if (!model.desktop) return;
+    let off = () => {};
+    let stop = false;
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen("focus-updates", show).then(
+        (unlisten) => {
+          if (stop) unlisten();
+          else off = unlisten;
+        },
+        (err) => console.error("[settings] could not listen for focus-updates:", err),
+      ),
+    );
+    return () => {
+      stop = true;
+      off();
+    };
+  }, [model.desktop, ready]);
+
   useEffect(() => {
     if (!openProvider || !ready) return;
     const node = document.getElementById(`provider-${openProvider}`);
@@ -280,6 +304,7 @@ export function Settings({ model, strings }: Props) {
         <p className="help muted foot">{strings.startWithWindowsNote}</p>
         <Toggle label={strings.checkUpdates} checked={settings.checkUpdates !== false} onChange={(checkUpdates) => update({ ...settings, checkUpdates })} />
         <p className="help muted foot">{strings.checkUpdatesHint}</p>
+        <UpdateCheck snapshot={snapshot} model={model} strings={strings} />
       </section>
 
       <section className="group">
@@ -589,6 +614,52 @@ function ProviderSetupPanel({
           {strings.openConfig}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Check now and its answer; a found update can be installed from here too. */
+function UpdateCheck({ snapshot, model, strings }: { snapshot: Snapshot; model: Model; strings: Strings }) {
+  const info = snapshot.update;
+  const label = info.label ?? "";
+  const failed = info.error
+    ? strings.updateFailed(info.error)
+    : info.checkError
+      ? strings.updateCheckFailed(info.checkError)
+      : null;
+  const good = info.available
+    ? strings.updateFound(label)
+    : info.checkedAt && !info.checkError
+      ? strings.upToDate(snapshot.versionLabel, formatClock(info.checkedAt))
+      : null;
+  return (
+    <div className="update-check" id="updates">
+      <div className="actions">
+        <button type="button" className="choice" disabled={info.checking || info.busy} onClick={model.checkUpdates}>
+          {info.checking ? strings.checkingUpdates : strings.checkUpdatesNow}
+        </button>
+        {info.available || info.busy ? (
+          <button
+            type="button"
+            className="choice primary"
+            title={info.kind === "source" ? strings.updateSource(label) : undefined}
+            disabled={info.busy || info.checking}
+            onClick={model.applyUpdate}
+          >
+            {info.busy ? strings.updateBusy : strings.update(label)}
+          </button>
+        ) : null}
+      </div>
+      {!info.checking && good ? (
+        <p className="setup-status" role="status">
+          {good}
+        </p>
+      ) : null}
+      {!info.checking && failed ? (
+        <p className="setup-status error" role="status">
+          {failed}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -58,6 +58,7 @@ fn main() {
                 "fit_height",
                 "hide_widget",
                 "apply_update",
+                "check_updates",
                 "heartbeat",
             ]),
         ),
