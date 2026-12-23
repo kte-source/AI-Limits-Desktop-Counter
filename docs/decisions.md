@@ -489,7 +489,7 @@ consent. A failed check, automatic or manual, now shows its reason in Settings; 
 was only in the log. The build is compared as before: a release with the newest GitHub
 Release, a source build with its own branch.
 
-## 2026-12-23: Built-in themes appear in Settings, new Gold theme, and working Opacity
+## 2026-12-23: Built-in themes appear in Settings, new Gold theme, terracotta Amber, and working Opacity
 
 The five built-in dark glass themes (`Reactor`, `Amber`, `Aurora`, `Crimson`, `Graphite`)
 lived in `tokens.css` and `BUILTIN_THEMES`, and the browser preview listed all of them,
@@ -498,8 +498,9 @@ only `Forest` and could not switch back to `Reactor`). `deserialize_themes` now 
 `BUILTIN_THEMES` (with empty token lists, matching the browser preview) before the shipped
 and user JSON themes; a user file with a built-in id is still skipped with a notice. At
 the owner's request a second shipped JSON theme, `Gold` (`config/defaults/themes/gold.json`,
-subtle champagne-gold accents over obsidian dark glass), is embedded and exported alongside
-`Forest`, bringing the shipped set to seven themes.
+warm yellow-gold accents over dark golden glass), is embedded and exported alongside
+`Forest`, bringing the shipped set to seven themes, and `Amber` is tuned toward Anthropic's
+warm terracotta-copper hue (`docs/design.md` and `src/styles/tokens.css`).
 
 Also fixed in `src/styles/tokens.css`: `--panel` was computed on `:root`, where `--glass`
 was always `0.92`, so setting `--glass` on `.shell` from the Opacity slider did not change
