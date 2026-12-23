@@ -106,13 +106,17 @@ try {
   await page.screenshot({ path: `${out}/minimal-reactor.png` });
 
   await page.setViewportSize({ width: 360, height: 460 });
-  for (const theme of ["amber", "aurora", "crimson", "graphite"]) {
+  const themeBackgrounds = new Set();
+  for (const theme of ["reactor", "amber", "aurora", "crimson", "graphite", "forest", "gold"]) {
     await open(`?demo=1&layout=compact&theme=${theme}`);
     await page.locator("html").getAttribute("data-theme").then((value) => {
       if (value !== theme) throw new Error(`theme ${value}`);
     });
-    await page.screenshot({ path: `${out}/${theme}.png` });
+    const bg = await page.locator(".panel").evaluate((el) => getComputedStyle(el).backgroundImage);
+    themeBackgrounds.add(bg);
+    if (theme !== "reactor") await page.screenshot({ path: `${out}/${theme}.png` });
   }
+  if (themeBackgrounds.size !== 7) throw new Error(`expected 7 distinct theme backgrounds, got ${themeBackgrounds.size}`);
 
   await page.setViewportSize({ width: 400, height: 720 });
   await open("?demo=1&fixture=money&layout=compact");
@@ -145,6 +149,23 @@ try {
 
   await page.setViewportSize({ width: 900, height: 1100 });
   await open("?view=settings&demo=1");
+  for (const name of ["Reactor", "Amber", "Aurora", "Crimson", "Graphite", "Forest", "Gold"]) {
+    await page.getByRole("button", { name, exact: true }).waitFor();
+  }
+  // Opacity slider updates --glass on .shell, which must lower .panel's glass gradient alpha.
+  const panelAlpha = () =>
+    page.locator(".preview .panel").evaluate((el) => {
+      const bg = getComputedStyle(el).backgroundImage;
+      const matches = [...bg.matchAll(/rgba\(\s*13,\s*22,\s*33,\s*([0-9.]+)\)/g)];
+      return matches.map((m) => Number(m[1]));
+    });
+  const alphaBefore = await panelAlpha();
+  await page.getByLabel("Opacity").fill("0.4");
+  const alphaLow = await panelAlpha();
+  if (alphaBefore.length < 2 || alphaLow.length < 2 || !(alphaLow[0] < 0.4 && alphaBefore[0] > 0.65)) {
+    throw new Error(`opacity slider did not lower panel glass alpha: before=${alphaBefore} low=${alphaLow}`);
+  }
+  await page.getByLabel("Opacity").fill("0.9");
   await page.getByRole("button", { name: "Amber" }).click();
   if ((await page.locator("html").getAttribute("data-theme")) !== "amber") throw new Error("theme click failed");
   if ((await page.getByRole("button", { name: "Cards" }).count()) !== 0) throw new Error("the Cards layout is still offered");

@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../schemas/theme.schema.json",
+  "id": "gold",
+  "name": "Gold",
+  "tokens": {
+    "bg-0": "#090803",
+    "bg-1": "#141106",
+    "panel-rgb": "28, 23, 10",
+    "accent-rgb": "250, 210, 62",
+    "accent-3-rgb": "255, 232, 128",
+    "text-1": "#faf5e4",
+    "text-2": "#cfc49d",
+    "text-3": "#998d64"
+  }
+}
