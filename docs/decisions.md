@@ -488,3 +488,18 @@ otherwise be invisible. Both work while the automatic check is off: the click is
 consent. A failed check, automatic or manual, now shows its reason in Settings; before it
 was only in the log. The build is compared as before: a release with the newest GitHub
 Release, a source build with its own branch.
+
+## 2026-12-23: Built-in themes appear in Settings and Opacity updates the glass
+
+The five built-in dark glass themes (`Reactor`, `Amber`, `Aurora`, `Crimson`, `Graphite`)
+lived in `tokens.css` and `BUILTIN_THEMES`, and the browser preview listed all of them,
+but `crates/core/src/config.rs` loaded only `themes/*.json` (so on Windows Settings showed
+only `Forest` and could not switch back to `Reactor`). `deserialize_themes` now prepends
+`BUILTIN_THEMES` (with empty token lists, matching the browser preview) before the shipped
+and user JSON themes; a user file with a built-in id is still skipped with a notice.
+
+Also fixed in `src/styles/tokens.css`: `--panel` was computed on `:root`, where `--glass`
+was always `0.92`, so setting `--glass` on `.shell` from the Opacity slider did not change
+`.panel`'s transparency. Recomputing `--panel` on `.panel` makes Opacity take effect on
+both the widget and the docked bar, and `:where(:root)` carries `Reactor`'s palette as a
+zero-specificity fallback before `data-theme` is set or if a custom theme omits tokens.

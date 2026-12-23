@@ -39,6 +39,7 @@
   --series-cursor-rgb: 56, 189, 248;
 }
 
+:where(:root),
 [data-theme="reactor"] {
   --bg-0: #04070c;
   --bg-1: #08101a;
@@ -119,6 +120,8 @@ html[data-view="settings"] {
 }
 
 .panel {
+  /* Recompute --panel here so it uses --glass set on .shell (the Opacity slider). */
+  --panel: linear-gradient(180deg, rgba(var(--panel-rgb), calc(0.78 * var(--glass))), rgba(var(--panel-rgb), calc(0.56 * var(--glass))));
   position: relative;
   color: var(--text-1);
   border: 1px solid var(--line);

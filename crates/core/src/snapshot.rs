@@ -232,6 +232,11 @@ mod tests {
             .iter()
             .all(|p| p.windows.is_empty() && p.issue.is_none()));
         assert_eq!(snap.providers.len(), 4);
+        let theme_ids: Vec<&str> = snap.themes.iter().map(|theme| theme.id.as_str()).collect();
+        assert_eq!(
+            theme_ids,
+            vec!["reactor", "amber", "aurora", "crimson", "graphite", "forest"]
+        );
     }
 
     #[test]

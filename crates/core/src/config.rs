@@ -520,7 +520,16 @@ fn deserialize_providers(values: Vec<Value>, notices: &mut Vec<String>) -> Vec<P
 }
 
 fn deserialize_themes(values: Vec<Value>, notices: &mut Vec<String>) -> Vec<Theme> {
-    let mut out = Vec::new();
+    // Built-in themes live in tokens.css; include them first so Settings lists them
+    // alongside themes/*.json (matching the browser preview).
+    let mut out: Vec<Theme> = BUILTIN_THEMES
+        .iter()
+        .map(|(id, name)| Theme {
+            id: (*id).to_string(),
+            name: (*name).to_string(),
+            tokens: Vec::new(),
+        })
+        .collect();
     for value in values {
         let id = value.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let name = value.get("name").and_then(|v| v.as_str()).unwrap_or(&id).to_string();
@@ -721,8 +730,32 @@ mod tests {
         assert!(!loaded.settings.demo);
         assert_eq!(loaded.providers.len(), 4);
         assert_eq!(loaded.providers[0].id, "claude-code");
-        assert!(loaded.themes.iter().any(|theme| theme.id == "forest"));
+        let theme_ids: Vec<&str> = loaded.themes.iter().map(|theme| theme.id.as_str()).collect();
+        assert_eq!(
+            theme_ids,
+            vec!["reactor", "amber", "aurora", "crimson", "graphite", "forest"]
+        );
+        assert!(loaded.themes[..5].iter().all(|theme| theme.tokens.is_empty()));
+        assert!(!loaded.themes[5].tokens.is_empty());
         assert_eq!(loaded.tray.left_click, "toggle-widget");
+    }
+
+    #[test]
+    fn a_user_theme_cannot_shadow_a_builtin_theme() {
+        let dir = scratch();
+        fs::create_dir_all(dir.join("themes")).unwrap();
+        fs::write(
+            dir.join("themes/reactor.json"),
+            r##"{"id":"reactor","name":"Fake","tokens":{"bg-0":"#000000"}}"##,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.iter().any(|note| note.contains("built-in theme")));
+        let reactors: Vec<_> = loaded.themes.iter().filter(|theme| theme.id == "reactor").collect();
+        assert_eq!(reactors.len(), 1);
+        assert_eq!(reactors[0].name, "Reactor");
+        assert!(reactors[0].tokens.is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
