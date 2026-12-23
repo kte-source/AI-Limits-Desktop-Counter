@@ -129,6 +129,20 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261223.0` (released to `main` at the owner's request, via `dev-261223.0`),
+  `fix/themes-and-opacity`:
+  **all built-in dark glass themes, new Gold theme, terracotta Amber, and working Opacity**. `crates/core/src/config.rs`
+  now prepends the five built-in themes (`Reactor`, `Amber`, `Aurora`, `Crimson`,
+  `Graphite`) before `themes/*.json` (`Forest`, new yellow-gold `Gold` in
+  `config/defaults/themes/gold.json`, and user themes), so the desktop app shows all
+  seven themes instead of only `Forest`. `Amber` in `src/styles/tokens.css` (and
+  `docs/design.md`) is tuned toward Anthropic's terracotta hue. `src/styles/tokens.css`
+  also recomputes `--panel` on `.panel` so the Opacity slider (`--glass` on `.shell`)
+  updates the glass transparency on both the widget and the docked bar, with `Reactor`
+  as `:where(:root)` fallback. Checked here: `cargo test --workspace`, typecheck, build,
+  `npm run test:scripts`, Playwright shots (all 7 themes + Opacity alpha check).
+  **Untested on Windows:** theme switching and live glass transparency on the transparent
+  Tauri window and docked bar.
 - `build-261222.2` (released to `main` at the owner's request, via `dev-261222.2`),
   `claude/project-thread-4y5rxl`:
   **check for updates by hand**. Tray →

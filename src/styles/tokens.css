@@ -39,6 +39,7 @@
   --series-cursor-rgb: 56, 189, 248;
 }
 
+:where(:root),
 [data-theme="reactor"] {
   --bg-0: #04070c;
   --bg-1: #08101a;
@@ -50,14 +51,14 @@
   --text-3: #71869a;
 }
 [data-theme="amber"] {
-  --bg-0: #080604;
-  --bg-1: #120d08;
-  --panel-rgb: 26, 19, 12;
-  --accent-rgb: 255, 180, 84;
-  --accent-3-rgb: 255, 107, 139;
-  --text-1: #f7eee2;
-  --text-2: #c2b29f;
-  --text-3: #8f8070;
+  --bg-0: #090504;
+  --bg-1: #140b08;
+  --panel-rgb: 28, 16, 12;
+  --accent-rgb: 228, 114, 68;
+  --accent-3-rgb: 244, 174, 124;
+  --text-1: #f7eee9;
+  --text-2: #c6b1a6;
+  --text-3: #927d73;
 }
 [data-theme="aurora"] {
   --bg-0: #060512;
@@ -119,6 +120,8 @@ html[data-view="settings"] {
 }
 
 .panel {
+  /* Recompute --panel here so it uses --glass set on .shell (the Opacity slider). */
+  --panel: linear-gradient(180deg, rgba(var(--panel-rgb), calc(0.78 * var(--glass))), rgba(var(--panel-rgb), calc(0.56 * var(--glass))));
   position: relative;
   color: var(--text-1);
   border: 1px solid var(--line);

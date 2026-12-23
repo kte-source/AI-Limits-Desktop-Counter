@@ -44,7 +44,7 @@ AgenticOS's source is not public, so everything an implementer needs is written 
 
 /* themes: the default is "reactor" */
 [data-theme="reactor"]  { --bg-0:#04070c; --bg-1:#08101a; --panel-rgb:13,22,33; --accent-rgb:86,212,255;  --accent-3-rgb:150,128,255; --text-1:#e8f2f9; --text-2:#a3b6c6; --text-3:#71869a; }
-[data-theme="amber"]    { --bg-0:#080604; --bg-1:#120d08; --panel-rgb:26,19,12; --accent-rgb:255,180,84; --accent-3-rgb:255,107,139; --text-1:#f7eee2; --text-2:#c2b29f; --text-3:#8f8070; }
+[data-theme="amber"]    { --bg-0:#090504; --bg-1:#140b08; --panel-rgb:28,16,12; --accent-rgb:228,114,68; --accent-3-rgb:244,174,124; --text-1:#f7eee9; --text-2:#c6b1a6; --text-3:#927d73; }
 [data-theme="aurora"]   { --bg-0:#060512; --bg-1:#0c0a20; --panel-rgb:19,16,40; --accent-rgb:169,149,255; --accent-3-rgb:255,122,217; --text-1:#eeecfb; --text-2:#b0abc9; --text-3:#7f7a9c; }
 [data-theme="crimson"]  { --bg-0:#090506; --bg-1:#14090c; --panel-rgb:27,14,18; --accent-rgb:255,93,115; --accent-3-rgb:176,123,255; --text-1:#f8ecee; --text-2:#c5adb2; --text-3:#927a80; }
 [data-theme="graphite"] { --bg-0:#060708; --bg-1:#0d0f11; --panel-rgb:19,22,25; --accent-rgb:226,235,245; --accent-3-rgb:143,184,255; --text-1:#eef1f4; --text-2:#aab2ba; --text-3:#79828b; }
