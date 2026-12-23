@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import defaults from "../config/defaults/settings.json";
 import forest from "../config/defaults/themes/forest.json";
+import gold from "../config/defaults/themes/gold.json";
 import claude from "../config/defaults/providers/claude-code.json";
 import codex from "../config/defaults/providers/codex.json";
 import antigravity from "../config/defaults/providers/antigravity.json";
@@ -46,12 +47,12 @@ function shippedSettings(): Settings {
 }
 
 function themes(): Theme[] {
-  const extra: Theme = {
-    id: forest.id,
-    name: forest.name,
-    tokens: Object.entries(forest.tokens),
-  };
-  return [...BUILTIN_THEMES, extra];
+  const extras: Theme[] = [forest, gold].map((file) => ({
+    id: file.id,
+    name: file.name,
+    tokens: Object.entries(file.tokens),
+  }));
+  return [...BUILTIN_THEMES, ...extras];
 }
 
 /**

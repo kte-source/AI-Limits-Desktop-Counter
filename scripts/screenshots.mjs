@@ -107,7 +107,7 @@ try {
 
   await page.setViewportSize({ width: 360, height: 460 });
   const themeBackgrounds = new Set();
-  for (const theme of ["reactor", "amber", "aurora", "crimson", "graphite", "forest"]) {
+  for (const theme of ["reactor", "amber", "aurora", "crimson", "graphite", "forest", "gold"]) {
     await open(`?demo=1&layout=compact&theme=${theme}`);
     await page.locator("html").getAttribute("data-theme").then((value) => {
       if (value !== theme) throw new Error(`theme ${value}`);
@@ -116,7 +116,7 @@ try {
     themeBackgrounds.add(bg);
     if (theme !== "reactor") await page.screenshot({ path: `${out}/${theme}.png` });
   }
-  if (themeBackgrounds.size !== 6) throw new Error(`expected 6 distinct theme backgrounds, got ${themeBackgrounds.size}`);
+  if (themeBackgrounds.size !== 7) throw new Error(`expected 7 distinct theme backgrounds, got ${themeBackgrounds.size}`);
 
   await page.setViewportSize({ width: 400, height: 720 });
   await open("?demo=1&fixture=money&layout=compact");
@@ -149,7 +149,7 @@ try {
 
   await page.setViewportSize({ width: 900, height: 1100 });
   await open("?view=settings&demo=1");
-  for (const name of ["Reactor", "Amber", "Aurora", "Crimson", "Graphite", "Forest"]) {
+  for (const name of ["Reactor", "Amber", "Aurora", "Crimson", "Graphite", "Forest", "Gold"]) {
     await page.getByRole("button", { name, exact: true }).waitFor();
   }
   // Opacity slider updates --glass on .shell, which must lower .panel's glass gradient alpha.

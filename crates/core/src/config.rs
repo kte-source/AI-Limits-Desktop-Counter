@@ -23,6 +23,7 @@ const EMBEDDED_CODEX: &str = include_str!("../../../config/defaults/providers/co
 const EMBEDDED_ANTIGRAVITY: &str = include_str!("../../../config/defaults/providers/antigravity.json");
 const EMBEDDED_GROK: &str = include_str!("../../../config/defaults/providers/grok.json");
 const EMBEDDED_FOREST: &str = include_str!("../../../config/defaults/themes/forest.json");
+const EMBEDDED_GOLD: &str = include_str!("../../../config/defaults/themes/gold.json");
 
 #[derive(Debug, Clone)]
 pub struct AppConfig {
@@ -144,6 +145,7 @@ pub fn export_embedded(dir: &Path) -> Result<(), String> {
         ("providers/antigravity.json", EMBEDDED_ANTIGRAVITY),
         ("providers/grok.json", EMBEDDED_GROK),
         ("themes/forest.json", EMBEDDED_FOREST),
+        ("themes/gold.json", EMBEDDED_GOLD),
     ];
     for (name, text) in files {
         let path = dir.join(name);
@@ -364,7 +366,10 @@ fn provider_values(defaults_dir: &Path, notices: &mut Vec<String>) -> Vec<Value>
 }
 
 fn theme_values(defaults_dir: &Path, notices: &mut Vec<String>) -> Vec<Value> {
-    let mut files = vec![("forest.json".to_string(), EMBEDDED_FOREST.to_string())];
+    let mut files = vec![
+        ("forest.json".to_string(), EMBEDDED_FOREST.to_string()),
+        ("gold.json".to_string(), EMBEDDED_GOLD.to_string()),
+    ];
     read_dir_json(&defaults_dir.join("themes"), &mut files);
     validate_named(files, THEME_SCHEMA, "themes", notices)
 }
@@ -733,10 +738,10 @@ mod tests {
         let theme_ids: Vec<&str> = loaded.themes.iter().map(|theme| theme.id.as_str()).collect();
         assert_eq!(
             theme_ids,
-            vec!["reactor", "amber", "aurora", "crimson", "graphite", "forest"]
+            vec!["reactor", "amber", "aurora", "crimson", "graphite", "forest", "gold"]
         );
         assert!(loaded.themes[..5].iter().all(|theme| theme.tokens.is_empty()));
-        assert!(!loaded.themes[5].tokens.is_empty());
+        assert!(loaded.themes[5..].iter().all(|theme| !theme.tokens.is_empty()));
         assert_eq!(loaded.tray.left_click, "toggle-widget");
     }
 

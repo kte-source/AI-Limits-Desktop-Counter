@@ -235,7 +235,7 @@ mod tests {
         let theme_ids: Vec<&str> = snap.themes.iter().map(|theme| theme.id.as_str()).collect();
         assert_eq!(
             theme_ids,
-            vec!["reactor", "amber", "aurora", "crimson", "graphite", "forest"]
+            vec!["reactor", "amber", "aurora", "crimson", "graphite", "forest", "gold"]
         );
     }
 
