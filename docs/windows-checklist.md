@@ -79,6 +79,8 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
       shown, then wake them: within a few seconds the strip is back on its monitor and the
       tray menu works. `log.txt` has a "displays:" line and "the displays changed (…):
       placing the widget again".
+- [ ] Stretch the strip across the whole screen, let the screens sleep and wake them: it
+      comes back full width, not half. `taskbar.json` has `"full": true`.
 - [ ] Tray → Bring back widget shows the widget, registers the strip again and reloads its
       page. An old `tray.json` gets this item right after "Show / hide widget".
 - [ ] If the window's thread ever stops answering, `log.txt` says "has not answered for

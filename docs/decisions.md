@@ -507,3 +507,14 @@ was always `0.92`, so setting `--glass` on `.shell` from the Opacity slider did 
 `.panel`'s transparency. Recomputing `--panel` on `.panel` makes Opacity take effect on
 both the widget and the docked bar, and `:where(:root)` carries `Reactor`'s palette as a
 zero-specificity fallback before `data-theme` is set or if a custom theme omits tokens.
+
+## 2026-12-28: Only the user's own resize sets the strip's width
+
+After the 2026-12-19 fix the strip came back after display sleep, but at about half the
+screen width. A resize Windows makes by itself (a DPI change when the window lands on
+another monitor for a moment, a monitor that wakes at another resolution) was saved as if
+the user had dragged the bar's end. Now the bar's own placement records the size it set;
+a resize that changes the height is Windows' and places the bar again instead of being
+saved; a resize while displays come and go is ignored. A strip that covers the whole work
+area width is saved as `"full": true`, not as a pixel width, so it fills whichever monitor
+it is on and its resolution.
