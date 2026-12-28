@@ -76,7 +76,8 @@ committed.
   starts keep whatever the user chose last.
   Undocking brings back the window's previous size, position and `dock`, which stay in
   `window.json` while the bar is shown. Dragging the bar moves it sideways only; its ends
-  resize it. Its spot per place is kept in `taskbar.json` in the config folder.
+  resize it. Its spot per place is kept in `taskbar.json` in the config folder; a strip
+  stretched across the whole screen is kept as `"full": true` and fills any monitor.
 - `taskbarPlace`: `on-taskbar` puts the bar over the empty part of the Windows taskbar
   (by default left of a centered taskbar's icons, after the Widgets button); Windows 11 has
   no API for taskbar widgets, so it is a topmost window that the app keeps above the
