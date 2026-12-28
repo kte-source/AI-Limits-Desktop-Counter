@@ -129,15 +129,16 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
-- `claude/project-thread-baty3i` (pushed, not merged): **the strip keeps its full width
+- `claude/bar-width-after-wake` (pushed, not merged): **the strip keeps its full width
   after the screens wake**. The owner's strip came back at about half the screen width.
   Windows resizing the bar (a DPI change, a waking monitor) changed its height and the
   resize was saved as the user's width. Now only a size the user dragged is saved, a
   system resize places the bar again, and a strip stretched across the whole work area is
-  saved as full width (`"full": true` in `taskbar.json`), so it fills any monitor. Checked
-  here: `cargo test --workspace` (new dock tests), `cargo check` for a Windows target.
-  **Untested on Windows:** the wake itself; the cause is inferred from the code, the log
-  was not read.
+  saved as full width (`"full": true` in `taskbar.json`), so it fills any monitor. The
+  owner's log confirms the setup: while the 3840 px main monitor sleeps, Windows lists a
+  2560 px monitor at the origin, the recovery puts the strip there, and that width was
+  saved as the user's. Checked here: `cargo test --workspace` (new dock tests), `cargo
+  check` for a Windows target. **Untested on Windows:** the wake itself.
 - `dev-261223.0` (merged into `dev` at the owner's request), `fix/themes-and-opacity`:
   **all built-in dark glass themes, new Gold theme, terracotta Amber, and working Opacity**. `crates/core/src/config.rs`
   now prepends the five built-in themes (`Reactor`, `Amber`, `Aurora`, `Crimson`,
