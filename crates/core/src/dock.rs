@@ -98,6 +98,22 @@ pub struct BarSpot {
     pub width: i32,
 }
 
+/// A saved width that means "as wide as the work area", whatever the monitor's size: a
+/// strip the user stretched across the whole screen stays full width when a monitor comes
+/// back from sleep at another resolution for a moment.
+pub const FULL_WIDTH: i32 = i32::MAX / 4;
+
+/// The spot to save for a bar the user left at `x` with width `w`. A strip above the
+/// taskbar that covers the whole work area width (within a few pixels) is saved as
+/// `FULL_WIDTH`.
+pub fn bar_spot_for(place: BarPlace, monitor: Rect, work: Rect, x: i32, w: i32) -> BarSpot {
+    let full = place == BarPlace::AboveTaskbar && x <= work.x + 4 && x + w >= work.x + work.w - 4;
+    BarSpot {
+        offset: if full { work.x - monitor.x } else { x - monitor.x },
+        width: if full { FULL_WIDTH } else { w.max(1) },
+    }
+}
+
 /// Height of the strip above the taskbar, in CSS px (times the monitor scale).
 pub const STRIP_HEIGHT: f64 = 32.0;
 /// Room left for the Widgets (weather) button at the taskbar's left end.
@@ -205,6 +221,36 @@ pub fn settle_band(queried: Rect, height: i32) -> Rect {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_full_width_strip_stays_full_width_on_any_monitor() {
+        let wide = Rect { x: 0, y: 0, w: 3840, h: 2160 };
+        let wide_work = Rect { x: 0, y: 0, w: 3840, h: 2088 };
+        let spot = super::bar_spot_for(BarPlace::AboveTaskbar, wide, wide_work, 0, 3840);
+        assert_eq!(spot.width, super::FULL_WIDTH);
+        // A moment after waking the monitor reports half the width, then the full one.
+        let half = Rect { x: 0, y: 0, w: 1920, h: 1080 };
+        let half_work = Rect { x: 0, y: 0, w: 1920, h: 1032 };
+        let (rect, _) = bar_rect(half, half_work, 1.0, BarPlace::AboveTaskbar, Some(spot));
+        assert_eq!((rect.x, rect.w), (0, 1920));
+        let (rect, _) = bar_rect(wide, wide_work, 1.0, BarPlace::AboveTaskbar, Some(spot));
+        assert_eq!((rect.x, rect.w), (0, 3840));
+        // A second monitor to the right.
+        let right = Rect { x: 3840, y: 0, w: 2560, h: 1440 };
+        let right_work = Rect { x: 3840, y: 0, w: 2560, h: 1392 };
+        let (rect, _) = bar_rect(right, right_work, 1.0, BarPlace::AboveTaskbar, Some(spot));
+        assert_eq!((rect.x, rect.w), (3840, 2560));
+    }
+
+    #[test]
+    fn a_narrower_strip_keeps_its_width() {
+        let screen = Rect { x: 0, y: 0, w: 3840, h: 2160 };
+        let work = Rect { x: 0, y: 0, w: 3840, h: 2088 };
+        let spot = super::bar_spot_for(BarPlace::AboveTaskbar, screen, work, 400, 1800);
+        assert_eq!((spot.offset, spot.width), (400, 1800));
+        let on_taskbar = super::bar_spot_for(BarPlace::OnTaskbar, screen, work, 0, 3840);
+        assert_eq!(on_taskbar.width, 3840);
+    }
+
     use super::*;
 
     fn screen() -> Rect {

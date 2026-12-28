@@ -16,7 +16,7 @@ use ai_limits_core::{
     load_config, locate_program, merge_reading, build_command, probe, terminal_line, read_limits, read_provider_in,
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
-    BarPlace, BarSpot, BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
+    BarPlace, BarSpot, bar_spot_for, FULL_WIDTH, BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
     Snapshot, TrayItem, Watchdog, channel_from, check_update, download_release, remove_leftovers, source_root,
     swap_executable, write_release_marker, Channel, Found, UpdateInfo,
 };
@@ -57,6 +57,8 @@ struct Host {
     tray_open: Mutex<HashMap<String, String>>,
     tray_command: Mutex<HashMap<String, CommandLaunch>>,
     expected_pos: Mutex<Option<(i32, i32)>>,
+    /// The bar's size from its last own placement (physical px).
+    expected_size: Mutex<Option<(u32, u32)>>,
     window_ready: std::sync::atomic::AtomicBool,
     /// The bar of the dock button is drawn over the taskbar (kept above it on Windows).
     bar_on_taskbar: std::sync::atomic::AtomicBool,
@@ -1388,6 +1390,7 @@ fn place_bar(window: &WebviewWindow, host: &Host, settings: &Settings, monitor: 
     }
     let _ = window.set_min_size(None::<PhysicalSize<u32>>);
     *lock(&host.expected_pos) = Some((rect.x, rect.y));
+    *lock(&host.expected_size) = Some((rect.w as u32, rect.h as u32));
     let _ = window.set_position(PhysicalPosition::new(rect.x, rect.y));
     let _ = window.set_size(PhysicalSize::new(rect.w as u32, rect.h as u32));
     let _ = window.set_always_on_top(true);
@@ -1509,6 +1512,12 @@ fn read_bar_spot(dir: &Path, place: BarPlace) -> Option<BarSpot> {
     let value: Value = serde_json::from_str(&text).ok()?;
     let spot = value.get(place.key())?;
     let offset = spot.get("offset")?.as_i64()?;
+    if spot.get("full").and_then(Value::as_bool) == Some(true) {
+        return Some(BarSpot {
+            offset: i32::try_from(offset).ok()?,
+            width: FULL_WIDTH,
+        });
+    }
     let width = spot.get("width")?.as_i64()?;
     Some(BarSpot {
         offset: i32::try_from(offset).ok()?,
@@ -1522,7 +1531,11 @@ fn write_bar_spot(dir: &Path, place: BarPlace, spot: BarSpot) {
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .filter(Value::is_object)
         .unwrap_or_else(|| serde_json::json!({}));
-    value[place.key()] = serde_json::json!({ "offset": spot.offset, "width": spot.width });
+    value[place.key()] = if spot.width == FULL_WIDTH {
+        serde_json::json!({ "offset": spot.offset, "full": true })
+    } else {
+        serde_json::json!({ "offset": spot.offset, "width": spot.width })
+    };
     if let Ok(text) = serde_json::to_string_pretty(&value) {
         if let Err(err) = fs::write(dir.join("taskbar.json"), text) {
             log_line(dir, &format!("could not save taskbar.json: {err}"));
@@ -1586,17 +1599,79 @@ fn remember_bar(window: &WebviewWindow, host: &Host) {
     let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) else {
         return;
     };
+    // A height other than the bar's own means Windows resized it (a DPI change); a user
+    // only drags its ends. Such a size is never saved.
+    if lock(&host.expected_size).is_some_and(|(_, h)| (h as i64 - size.height as i64).abs() > 4) {
+        return;
+    }
     let Some(monitor) = window.current_monitor().ok().flatten() else {
         return;
     };
-    write_bar_spot(
-        &host.user,
-        bar_place_now(host),
-        BarSpot {
-            offset: pos.x - monitor.position().x,
-            width: size.width as i32,
-        },
+    let place = bar_place_now(host);
+    let spot = bar_spot_for(
+        place,
+        monitor_rect(&monitor),
+        work_rect(monitor.work_area()),
+        pos.x,
+        size.width as i32,
     );
+    if read_bar_spot(&host.user, place) != Some(spot) {
+        log_line(
+            &host.user,
+            &format!(
+                "bar saved at offset {}, {}",
+                spot.offset,
+                if spot.width == FULL_WIDTH { "full width".to_string() } else { format!("width {}", spot.width) }
+            ),
+        );
+        write_bar_spot(&host.user, place, spot);
+    }
+}
+
+/// One more placement the bar makes by itself; false after five in ten seconds, so it
+/// does not fight Windows.
+fn bar_fix_allowed(host: &Host) -> bool {
+    let mut fixes = lock(&host.bar_fixes);
+    if fixes.0.elapsed() > Duration::from_secs(10) {
+        *fixes = (std::time::Instant::now(), 0);
+    }
+    fixes.1 += 1;
+    if fixes.1 == 6 {
+        log_line(&host.user, "Windows keeps moving the bar: leaving it until the displays settle");
+    }
+    fixes.1 <= 5
+}
+
+/// The bar changed size. Its own placement and a user's drag of an end are fine; a size
+/// Windows chose (a DPI change when it lands on another monitor, a display that is waking
+/// up) changes its height too, and is never saved: the bar is placed again instead.
+fn on_bar_resized(app: &AppHandle, host: &Host, size: PhysicalSize<u32>) {
+    ui_step("bar resized");
+    let Some(window) = app.get_webview_window("widget") else {
+        return;
+    };
+    if displays_settling(host) {
+        return;
+    }
+    let expected = *lock(&host.expected_size);
+    let near = |a: u32, b: u32| (a as i64 - b as i64).abs() <= 4;
+    if let Some((w, h)) = expected {
+        if near(w, size.width) && near(h, size.height) {
+            return;
+        }
+        if !near(h, size.height) {
+            log_line(
+                &host.user,
+                &format!("Windows resized the bar to {}x{} (expected {w}x{h}): placing it again", size.width, size.height),
+            );
+            if bar_fix_allowed(host) {
+                let settings = lock(&host.model).config.settings.clone();
+                place_window(&window, host, &settings);
+            }
+            return;
+        }
+    }
+    remember_bar(&window, host);
 }
 
 fn taskbar_docked(host: &Host) -> bool {
@@ -2009,18 +2084,8 @@ fn on_bar_moved(app: &AppHandle, host: &Host, y: i32) {
     if off_row || locked {
         // Windows can keep moving it back (a monitor that is going away): stop after a few
         // tries, and let the watchdog place it once the displays settle.
-        {
-            let mut fixes = lock(&host.bar_fixes);
-            if fixes.0.elapsed() > Duration::from_secs(10) {
-                *fixes = (std::time::Instant::now(), 0);
-            }
-            fixes.1 += 1;
-            if fixes.1 > 5 {
-                if fixes.1 == 6 {
-                    log_line(&host.user, "Windows keeps moving the bar: leaving it until the displays settle");
-                }
-                return;
-            }
+        if !bar_fix_allowed(host) {
+            return;
         }
         let settings = lock(&host.model).config.settings.clone();
         if locked {
@@ -2477,6 +2542,7 @@ pub fn run() {
                 tray_open: Mutex::new(HashMap::new()),
                 tray_command: Mutex::new(HashMap::new()),
                 expected_pos: Mutex::new(None),
+                expected_size: Mutex::new(None),
                 window_ready: std::sync::atomic::AtomicBool::new(false),
                 bar_on_taskbar: std::sync::atomic::AtomicBool::new(false),
                 bar_drag_from: Mutex::new(None),
@@ -2588,9 +2654,7 @@ pub fn run() {
                             return;
                         }
                         if taskbar_docked(&host) {
-                            if let Some(window) = app.get_webview_window("widget") {
-                                remember_bar(&window, &host);
-                            }
+                            on_bar_resized(app, &host, size);
                             return;
                         }
                         let pos = app
