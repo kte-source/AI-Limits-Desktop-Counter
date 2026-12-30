@@ -518,3 +518,8 @@ a resize that changes the height is Windows' and places the bar again instead of
 saved; a resize while displays come and go is ignored. A strip that covers the whole work
 area width is saved as `"full": true`, not as a pixel width, so it fills whichever monitor
 it is on and its resolution.
+
+## 2026-12-30: The status section holds only the current state
+
+`AGENTS.md` is loaded in every session. The per-build log and the finished stage table were removed;
+they stay in git history.
