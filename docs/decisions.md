@@ -590,3 +590,10 @@ lines) and does not want a hard cap that could cut important information. The pe
 and the finished plan moved from `AGENTS.md` to `CHANGELOG.md`, which is read only when
 needed. Past about 400 lines or 30 KB the AI says so and asks whether to clean up. This
 replaces "history stays in git" from 2026-12-30.
+
+## 2026-12-31: Setup runs after the update script has exited
+
+A program started while Node has read from the console can lose its key presses on Windows
+(the owner's Y at Setup's `choice` prompt did nothing; reproduced on Windows on 2026-12-31).
+The update script never starts an interactive child: it exits with code 10 and the `.cmd`
+file starts `Setup.cmd tools`.
