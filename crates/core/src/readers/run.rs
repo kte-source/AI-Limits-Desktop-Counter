@@ -7,6 +7,10 @@ use std::time::{Duration, Instant};
 
 use super::spawn::{spawn, Proc, Spawned};
 
+/// How long to wait for the rest of the output once the CLI itself has exited. A helper it
+/// started (an updater, a daemon) may keep stdout or stderr open much longer than that.
+const DRAIN: Duration = Duration::from_millis(500);
+
 type Stdin = Option<Box<dyn Write + Send>>;
 
 #[derive(Debug, Clone)]
@@ -100,19 +104,28 @@ fn collect(
     });
     let err_buf = Arc::new(Mutex::new(String::new()));
     let err_for_thread = Arc::clone(&err_buf);
+    // Dropped when stderr ends, which tells `stderr_text` that nothing more will come.
+    let (err_open, err_done) = std::sync::mpsc::channel::<()>();
     thread::spawn(move || {
+        let _open = err_open;
         let reader = BufReader::new(stderr);
-        let mut sink = err_for_thread.lock().unwrap_or_else(|err| err.into_inner());
         for line in reader.lines().flatten() {
+            // Locked per line: whoever reads the text must not wait for the end of stderr.
+            let mut sink = err_for_thread.lock().unwrap_or_else(|err| err.into_inner());
             sink.push_str(&line);
             sink.push('\n');
         }
     });
+    let stderr_text = || {
+        let _ = err_done.recv_timeout(DRAIN);
+        locked(&err_buf)
+    };
 
     let started = Instant::now();
     let mut out = String::new();
     let mut timed_out = false;
     let mut finished = false;
+    let mut exited: Option<(Option<i32>, Instant)> = None;
     while started.elapsed() < program.timeout && !finished {
         let left = program.timeout.saturating_sub(started.elapsed());
         let slice = left.min(Duration::from_millis(50));
@@ -137,21 +150,25 @@ fn collect(
                 }
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                if let Some(code) = child.try_wait()? {
-                    let stderr = locked(&err_buf);
-                    return Ok(Output {
-                        stdout: cap(&out),
-                        stderr: cap(&stderr),
-                        code,
-                        timed_out: false,
-                        note,
-                    });
+                match exited {
+                    Some((_, at)) if at.elapsed() >= DRAIN => break,
+                    Some(_) => {}
+                    None => exited = child.try_wait()?.map(|code| (code, Instant::now())),
                 }
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                // stdout is closed; the process gets the rest of its time to exit.
+                match child.try_wait()? {
+                    Some(code) => {
+                        exited = Some((code, Instant::now()));
+                        break;
+                    }
+                    None => thread::sleep(slice.min(Duration::from_millis(25))),
+                }
+            }
         }
     }
-    if started.elapsed() >= program.timeout && !finished {
+    if exited.is_none() && !finished {
         timed_out = true;
     }
     if finished || timed_out {
@@ -163,8 +180,11 @@ fn collect(
         }
         stop(child, Duration::from_millis(if timed_out { 0 } else { 1500 }));
     }
-    let code = child.wait()?;
-    let stderr = locked(&err_buf);
+    let code = match exited {
+        Some((code, _)) => code,
+        None => child.wait()?,
+    };
+    let stderr = stderr_text();
     Ok(Output {
         stdout: cap(&out),
         stderr: cap(&stderr),
@@ -207,7 +227,12 @@ fn cap(text: &str) -> String {
     if text.len() <= LIMIT {
         text.to_string()
     } else {
-        format!("{}\n… truncated", &text[..LIMIT])
+        // Cut between characters: a slice inside one would panic.
+        let mut end = LIMIT;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        format!("{}\n… truncated", &text[..end])
     }
 }
 
@@ -246,5 +271,73 @@ mod tests {
         )
         .unwrap();
         assert!(output.timed_out);
+    }
+
+    #[cfg(unix)]
+    fn shell(script: &str, timeout: Duration) -> Program {
+        Program {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), script.into()],
+            env: Vec::new(),
+            timeout,
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_helper_that_keeps_the_output_open_does_not_hold_the_read() {
+        for keeps in [">/dev/null", "2>/dev/null", ""] {
+            let started = Instant::now();
+            let script = format!("echo oops >&2; sleep 8 {keeps} & echo hi");
+            let output = run_collect(&shell(&script, Duration::from_secs(6)), false).unwrap();
+            assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+            assert_eq!(output.stdout.trim(), "hi");
+            assert_eq!(output.stderr.trim(), "oops");
+            assert_eq!(output.code, Some(0));
+            assert!(!output.timed_out);
+        }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_helper_that_keeps_stderr_open_does_not_hold_the_read() {
+        let started = Instant::now();
+        let output = run_collect(
+            &Program {
+                program: "cmd.exe".into(),
+                args: vec![
+                    "/d".into(),
+                    "/c".into(),
+                    "echo hi& start /b ping -n 20 127.0.0.1 >nul".into(),
+                ],
+                env: Vec::new(),
+                timeout: Duration::from_secs(12),
+            },
+            true,
+        )
+        .unwrap();
+        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
+        assert_eq!(output.stdout.trim(), "hi");
+        assert!(!output.timed_out);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_process_that_closes_its_output_still_times_out() {
+        let started = Instant::now();
+        let script = "echo hi; exec >/dev/null 2>&1; sleep 8";
+        let output = run_collect(&shell(script, Duration::from_millis(500)), false).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+        assert_eq!(output.stdout.trim(), "hi");
+        assert!(output.timed_out);
+    }
+
+    #[test]
+    fn long_output_is_cut_between_characters() {
+        let text = format!("a{}", "ż".repeat(40_000));
+        let cut = cap(&text);
+        assert!(cut.ends_with("… truncated"));
+        assert!(cut.len() < text.len());
+        assert_eq!(cap("short ż"), "short ż");
     }
 }

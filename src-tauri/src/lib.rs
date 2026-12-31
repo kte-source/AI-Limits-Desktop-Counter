@@ -480,6 +480,9 @@ impl Host {
         for (provider, slot) in planned {
             let id = provider.id.clone();
             let report = read_provider_in(&provider, &folders, now);
+            // Waits count from the end of this read: the ones before it in the same pass can
+            // take longer than the first retry.
+            let ended = Utc::now();
             if let Some(issue) = &report.snapshot.issue {
                 let detail = issue.detail.clone().unwrap_or_default();
                 log_line(&self.user, &format!("{id}: {} {detail}", issue.code));
@@ -495,14 +498,14 @@ impl Host {
                 row.snapshot = merge_reading(Some(&previous), report.snapshot);
                 let next = if row.snapshot.issue.is_none() {
                     after_success(
-                        now,
+                        ended,
                         &slot,
                         refresh_settings.enabled,
                         refresh_settings.interval_minutes,
                     )
                 } else {
                     after_failure(
-                        now,
+                        ended,
                         &slot,
                         !report.hold,
                         &refresh_settings.start_retries_minutes,

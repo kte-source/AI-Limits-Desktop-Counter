@@ -597,3 +597,12 @@ A program started while Node has read from the console can lose its key presses 
 (the owner's Y at Setup's `choice` prompt did nothing; reproduced on Windows on 2026-12-31).
 The update script never starts an interactive child: it exits with code 10 and the `.cmd`
 file starts `Setup.cmd tools`.
+
+## 2026-12-31: A read ends with its CLI, retries count from the failure
+
+A CLI can start a helper that inherits its output and lives on (an updater, a daemon). The
+read ends when the CLI itself exits: the rest of stdout and stderr gets at most half a second
+each, then the read returns what it has. The helper is left alone; only a timeout or a
+JSON-RPC server that does not leave is killed with its children. The retry minutes (`1, 3`)
+count from the first failure in a row, not from the first read of the installation, and each
+wait starts when the failed read ended.

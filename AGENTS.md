@@ -137,8 +137,9 @@ This file is loaded in every session, so it holds only the current state and the
 
 ## Status (current state only: replace, do not append)
 
-- Latest release: `build-261231.3`: Setup's questions get the keyboard when an update starts
-  it. `build-261231.2` added the test-build badge on `dev` and branch builds and moved the
+- Latest release: `build-261231.4`: a CLI's leftover helper process no longer blocks limit
+  reads, retries wait again, long output no longer crashes a read. `build-261231.3`: Setup's
+  questions get the keyboard when an update starts it. `build-261231.2` added the test-build badge on `dev` and branch builds and moved the
   history to `CHANGELOG.md`. `build-261231.1` turned `agy`'s updater off for the
   widget's reads and added the build tools check to the update scripts.
 - All planned stages are built and on `main`: widget and tray, limit readers, themes and
