@@ -4,6 +4,10 @@ History of builds, newest on top. Read it only when you need to know what change
 the current state is in `AGENTS.md`, decisions are in `docs/decisions.md`. Add one entry per
 merged task. "Untested" notes say what was true when the build was made.
 
+- `claude/setup-prompt-input` (pushed, not merged): **Setup's Y/N answers work when the update
+  starts it**. The owner's Y did nothing: Node's console read was still open while Setup asked.
+  The update `.cmd` files now start `Setup.cmd tools` after Node has exited. Checked here:
+  `npm run test:scripts`. **Untested on Windows:** the prompt itself.
 - `build-261231.2` (released to `main` at the owner's request, via `dev-261231.4`),
   `claude/changelog-split`: **the history moved out of `AGENTS.md`** into this file, so the
   file loaded in every session holds only rules and the current state. Docs only.
