@@ -68,6 +68,12 @@ export const en = {
   interval: "Interval",
   custom: "Custom",
   minutes: "minutes",
+  startCounterEnabled: "Start 5h counter automatically",
+  startCounterHelp:
+    "Sends a tiny message (\"hi\") once when a provider's 5-hour window is idle (0% used, no active countdown) so its reset timer starts. Uses a saved 1/0 guard per provider so it never loops. Skipped while Demo data or AgenticOS sync is active.",
+  startCounterProviders: "Providers",
+  startCounterProviderToggle: (name: string) => `Start 5h counter automatically for ${name}`,
+  startCounterUnsupported: "not supported",
   bridgeSection: "AgenticOS",
   bridgeEnabled: "Sync when AgenticOS is open",
   bridgeHelp: "Reads the local dashboard on 127.0.0.1. Stable is port 7700, testing is 7701.",

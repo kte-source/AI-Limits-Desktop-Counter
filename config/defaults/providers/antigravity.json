@@ -13,6 +13,12 @@
     "env": {}
   },
   "timeoutSeconds": 45,
+  "startCounterArgs": [
+    "--print",
+    "hi",
+    "--output-format",
+    "json"
+  ],
   "links": {
     "install": "https://antigravity.google/docs/install"
   },

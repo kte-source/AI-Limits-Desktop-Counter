@@ -4,6 +4,7 @@ mod bridge;
 mod cache;
 mod command;
 mod config;
+mod counter;
 mod dock;
 mod login;
 mod model;
@@ -25,10 +26,14 @@ pub use config::{
     config_dir_from, copy_missing, dir_stamp, export_embedded, load_config, repo_defaults_dir,
     save_settings, user_config_dir, AppConfig,
 };
+pub use counter::{classify_five_hour, evaluate_counter_start, CounterAction, FiveHourState};
 pub use dock::{bar_rect, bar_spot_for, bottom_taskbar, FULL_WIDTH, dock_position, fit_height, settle_band, strip_band, BarPlace, BarSpot, Dock, Rect, STRIP_HEIGHT};
 pub use model::*;
 pub use login::{login_folder, with_login_folder, LoginFolder};
-pub use readers::{child_path, locate_program, read_provider, read_provider_in, set_extra_path, ReadReport};
+pub use readers::{
+    child_path, locate_program, read_provider, read_provider_in, set_extra_path, start_counter,
+    start_counter_args, start_counter_in, ReadReport, StartCounterReport,
+};
 pub use schedule::{after_failure, after_success, due, slot_at_start, Slot};
 pub use snapshot::{assemble, embedded_demo, DemoFile};
 pub use startup::startup_command;

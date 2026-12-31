@@ -4,6 +4,20 @@ History of builds, newest on top. Read it only when you need to know what change
 the current state is in `AGENTS.md`, decisions are in `docs/decisions.md`. Add one entry per
 merged task. "Untested" notes say what was true when the build was made.
 
+- `t3/auto-start-5h-counter-setting-with-1-0` (unreleased): **opt-in automatic start of idle
+  5-hour counters with a 1/0 anti-loop guard**. Settings → Refresh adds **Start 5h counter
+  automatically** (default off) and per-provider toggles (`startCounter` in `settings.json`,
+  optional `startCounterArgs` in `providers/*.json` with compiled defaults for built-in
+  providers). When a healthy CLI read reports an idle `five_hour` window (`0%` used, no
+  active countdown) and the provider's persistent `counterStartFlag` in `cache.json` is `0`,
+  the backend saves `counterStartFlag = 1` first, sends one tiny `"hi"` prompt through the
+  hidden invisible-desktop runner (respecting `loginFolders`, `child_path()`, and
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true`), and on success runs one immediate follow-up limit
+  read. Active `five_hour` windows reset the guard to `0`; failures keep it at `1` and show a
+  short reason without wiping cached windows. Checked here: `cargo test --workspace`,
+  typecheck, build, `npm run test:scripts`, Playwright screenshots (`settings-start-counter-*.png`).
+  **Untested on Windows:** live `"hi"` prompts against real logged-in CLIs and observing the
+  subsequent 5-hour countdown start.
 - `build-261231.4` (released to `main` at the owner's request, via `dev-261231.6`),
   `claude/limits-read-fixes`: **three limit read fixes**. A helper process a CLI leaves
   behind no longer holds the read (and every later one) by keeping stdout or stderr open; a

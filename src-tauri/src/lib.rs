@@ -12,11 +12,11 @@ use std::time::Duration;
 use ai_limits_core::CREATE_NEW_CONSOLE;
 use ai_limits_core::{
     after_failure, after_success, assemble, choose_instance, copy_missing, dir_stamp,
-    bar_rect, build_info, dock_position, fit_height as fit_height_rect, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
+    bar_rect, build_info, dock_position, evaluate_counter_start, fit_height as fit_height_rect, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
     load_config, locate_program, merge_reading, build_command, probe, terminal_line, read_limits, read_provider_in,
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
-    save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
-    BarPlace, BarSpot, bar_spot_for, FULL_WIDTH, BridgeInfo, CacheRow, Dock, Instance, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
+    save_settings as write_settings, slot_at_start, start_counter_args, start_counter_in, startup_command, user_config_dir, is_id, AppConfig,
+    BarPlace, BarSpot, bar_spot_for, FULL_WIDTH, BridgeInfo, CacheRow, CounterAction, Dock, Instance, Issue, ProviderConfig, ProviderSnapshot, Rect, Settings, Slot,
     Snapshot, TrayItem, Watchdog, channel_from, check_update, download_release, remove_leftovers, source_root,
     swap_executable, write_release_marker, Channel, Found, UpdateInfo,
 };
@@ -408,12 +408,13 @@ impl Host {
     fn read_clis(self: &Host, refresh: &Refresh) {
         let _gate = lock(&self.cli_gate);
         let now = Utc::now();
-        let (skip, refresh_settings, providers, selected, folders) = {
+        let (skip, refresh_settings, start_counter_settings, providers, selected, folders) = {
             let model = lock(&self.model);
             let connected = model.was_connected && model.config.settings.bridge.enabled;
             (
                 model.config.settings.demo || connected,
                 model.config.settings.refresh.clone(),
+                model.config.settings.start_counter.clone(),
                 model.config.providers.clone(),
                 model.config.settings.providers.clone(),
                 model.config.settings.login_folders.clone(),
@@ -437,6 +438,8 @@ impl Host {
                         attempts: 0,
                         started_at: None,
                         next_at: None,
+                        counter_start_flag: 0,
+                        counter_start_at: None,
                     });
                 }
                 let index = rows
@@ -492,31 +495,162 @@ impl Host {
             if !report.log.is_empty() {
                 log_line(&self.user, &format!("{id} output\n{}", report.log));
             }
-            let mut rows = lock(&self.cli);
-            if let Some(row) = rows.iter_mut().find(|row| row.snapshot.id == id) {
-                let previous = row.snapshot.clone();
-                row.snapshot = merge_reading(Some(&previous), report.snapshot);
-                let next = if row.snapshot.issue.is_none() {
-                    after_success(
+            let (should_start, cache_saved) = {
+                let mut rows = lock(&self.cli);
+                let mut should_start = false;
+                if let Some(row) = rows.iter_mut().find(|row| row.snapshot.id == id) {
+                    let previous = row.snapshot.clone();
+                    row.snapshot = merge_reading(Some(&previous), report.snapshot);
+                    let next = if row.snapshot.issue.is_none() {
+                        after_success(
+                            ended,
+                            &slot,
+                            refresh_settings.enabled,
+                            refresh_settings.interval_minutes,
+                        )
+                    } else {
+                        after_failure(
+                            ended,
+                            &slot,
+                            !report.hold,
+                            &refresh_settings.start_retries_minutes,
+                            refresh_settings.enabled,
+                            refresh_settings.interval_minutes,
+                        )
+                    };
+                    store_slot(row, &next);
+
+                    let supported = start_counter_args(&provider).is_some();
+                    let enabled_for_provider = start_counter_settings.enabled
+                        && supported
+                        && start_counter_settings.providers.iter().any(|p| p == &id);
+                    match evaluate_counter_start(
+                        &row.snapshot,
+                        row.counter_start_flag,
+                        enabled_for_provider,
                         ended,
-                        &slot,
-                        refresh_settings.enabled,
-                        refresh_settings.interval_minutes,
-                    )
-                } else {
-                    after_failure(
-                        ended,
-                        &slot,
-                        !report.hold,
-                        &refresh_settings.start_retries_minutes,
-                        refresh_settings.enabled,
-                        refresh_settings.interval_minutes,
-                    )
+                    ) {
+                        CounterAction::Skip { next_flag } => {
+                            if row.counter_start_flag != next_flag {
+                                log_line(
+                                    &self.user,
+                                    &format!("{id}: 5h counter guard reset to {next_flag}"),
+                                );
+                            }
+                            row.counter_start_flag = next_flag;
+                        }
+                        CounterAction::Start { next_flag } => {
+                            row.counter_start_flag = next_flag;
+                            row.counter_start_at = Some(stamp(ended));
+                            should_start = true;
+                        }
+                    }
+                }
+                let saved = match save_cache(&self.user, &rows) {
+                    Ok(()) => true,
+                    Err(err) => {
+                        log_line(&self.user, &format!("cache.json: {err}"));
+                        false
+                    }
                 };
-                store_slot(row, &next);
+                (should_start, saved)
+            };
+
+            if should_start && !cache_saved {
+                log_line(
+                    &self.user,
+                    &format!("{id}: skipping 5h counter start because cache.json could not be saved"),
+                );
+                continue;
             }
-            if let Err(err) = save_cache(&self.user, &rows) {
-                log_line(&self.user, &format!("cache.json: {err}"));
+            if should_start {
+                log_line(
+                    &self.user,
+                    &format!("{id}: 5h window is idle, starting 5h counter (guard=1)"),
+                );
+                let start_report = start_counter_in(&provider, &folders);
+                if !start_report.log.is_empty() {
+                    log_line(
+                        &self.user,
+                        &format!("{id} start-counter output\n{}", start_report.log),
+                    );
+                }
+                if start_report.ok {
+                    log_line(
+                        &self.user,
+                        &format!("{id}: start-counter ok, re-reading limits"),
+                    );
+                    let followup_now = Utc::now();
+                    let followup = read_provider_in(&provider, &folders, followup_now);
+                    let followup_ended = Utc::now();
+                    if let Some(issue) = &followup.snapshot.issue {
+                        let detail = issue.detail.clone().unwrap_or_default();
+                        log_line(&self.user, &format!("{id}: {} {detail}", issue.code));
+                    } else {
+                        log_line(&self.user, &format!("{id}: ok (after start-counter)"));
+                    }
+                    if !followup.log.is_empty() {
+                        log_line(&self.user, &format!("{id} output\n{}", followup.log));
+                    }
+                    let mut rows = lock(&self.cli);
+                    if let Some(row) = rows.iter_mut().find(|row| row.snapshot.id == id) {
+                        let previous = row.snapshot.clone();
+                        row.snapshot = merge_reading(Some(&previous), followup.snapshot);
+                        let next = if row.snapshot.issue.is_none() {
+                            after_success(
+                                followup_ended,
+                                &slot,
+                                refresh_settings.enabled,
+                                refresh_settings.interval_minutes,
+                            )
+                        } else {
+                            after_failure(
+                                followup_ended,
+                                &slot,
+                                !followup.hold,
+                                &refresh_settings.start_retries_minutes,
+                                refresh_settings.enabled,
+                                refresh_settings.interval_minutes,
+                            )
+                        };
+                        store_slot(row, &next);
+                        // Pass enabled_for_provider = false: a follow-up read may reset the
+                        // guard to 0 if the 5h timer is now active, or leave it at 1 if still
+                        // idle, and can never trigger another mini-message.
+                        if let CounterAction::Skip { next_flag } = evaluate_counter_start(
+                            &row.snapshot,
+                            row.counter_start_flag,
+                            false,
+                            followup_ended,
+                        ) {
+                            if row.counter_start_flag != next_flag {
+                                log_line(
+                                    &self.user,
+                                    &format!("{id}: 5h counter active after start (guard={next_flag})"),
+                                );
+                            }
+                            row.counter_start_flag = next_flag;
+                        }
+                    }
+                    if let Err(err) = save_cache(&self.user, &rows) {
+                        log_line(&self.user, &format!("cache.json: {err}"));
+                    }
+                } else {
+                    let reason = start_report.error.unwrap_or_else(|| "failed".into());
+                    log_line(&self.user, &format!("{id}: start-counter failed: {reason}"));
+                    let mut rows = lock(&self.cli);
+                    if let Some(row) = rows.iter_mut().find(|row| row.snapshot.id == id) {
+                        // Keep cached good windows intact and leave counter_start_flag at 1
+                        // so a failing start never loops.
+                        row.snapshot.issue = Some(Issue {
+                            code: "message".into(),
+                            detail: Some(format!("start 5h counter failed: {reason}")),
+                        });
+                    }
+                    if let Err(err) = save_cache(&self.user, &rows) {
+                        log_line(&self.user, &format!("cache.json: {err}"));
+                    }
+                }
             }
         }
     }

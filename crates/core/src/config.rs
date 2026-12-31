@@ -707,6 +707,7 @@ fn hard_settings() -> Settings {
         demo: false,
         check_updates: true,
         login_folders: Default::default(),
+        start_counter: Default::default(),
     }
 }
 
@@ -1022,6 +1023,75 @@ mod tests {
         fs::write(dir.join("extra.json"), "{}\n").unwrap();
         let second = dir_stamp(&dir);
         assert_ne!(first, second);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn older_settings_without_start_counter_loads_with_default_off() {
+        let dir = scratch();
+        fs::write(
+            dir.join("settings.json"),
+            r#"{
+              "window": {
+                "alwaysOnTop": true,
+                "dock": "bottom-right",
+                "margin": 12,
+                "lockPosition": false,
+                "scale": 1.0,
+                "opacity": 0.92,
+                "clickThrough": false,
+                "showHeader": true
+              },
+              "refresh": { "enabled": true, "intervalMinutes": 15, "onStart": true, "startRetriesMinutes": [1, 3] },
+              "layout": "compact",
+              "theme": "reactor",
+              "motion": "full",
+              "lowThreshold": 0.15,
+              "startWithWindows": false,
+              "providers": ["claude-code", "codex"],
+              "bridge": { "enabled": true, "ports": [7700, 7701], "prefer": "stable" },
+              "demo": false
+            }"#,
+        )
+        .unwrap();
+        let loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        assert!(!loaded.settings.start_counter.enabled);
+        assert_eq!(
+            loaded.settings.start_counter.providers,
+            vec!["claude-code", "codex", "antigravity", "grok"]
+        );
+        // Validate the raw older file directly against settings.schema.json too.
+        let raw: Value = serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(schema_error(SETTINGS_SCHEMA, &raw), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn start_counter_settings_round_trip_and_provider_can_override_args() {
+        let dir = scratch();
+        fs::create_dir_all(dir.join("providers")).unwrap();
+        fs::write(
+            dir.join("providers/my-cli.json"),
+            r#"{"id":"my-cli","name":"My CLI","tile":"MC","color":"1, 2, 3","reader":"command",
+                "command":{"program":"my-cli"},"startCounterArgs":["ping","hi"],"map":{"windows":[]}}"#,
+        )
+        .unwrap();
+        let mut loaded = load_config(&repo_defaults_dir(), &dir);
+        assert!(loaded.notices.is_empty(), "{:?}", loaded.notices);
+        let mine = loaded.providers.iter().find(|p| p.id == "my-cli").unwrap();
+        assert_eq!(
+            mine.start_counter_args.as_deref(),
+            Some(&["ping".to_string(), "hi".to_string()][..])
+        );
+
+        loaded.settings.start_counter.enabled = true;
+        loaded.settings.start_counter.providers = vec!["claude-code".into(), "my-cli".into()];
+        save_settings(&dir, &loaded.settings).unwrap();
+        let again = load_config(&repo_defaults_dir(), &dir);
+        assert!(again.notices.is_empty(), "{:?}", again.notices);
+        assert!(again.settings.start_counter.enabled);
+        assert_eq!(again.settings.start_counter.providers, vec!["claude-code", "my-cli"]);
         let _ = fs::remove_dir_all(&dir);
     }
 }

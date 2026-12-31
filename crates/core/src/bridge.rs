@@ -551,6 +551,7 @@ mod tests {
             reader: "builtin:claude-code".into(),
             command: None,
             timeout_seconds: 30,
+            start_counter_args: None,
             links: serde_json::Map::new(),
             map: None,
             setup: None,

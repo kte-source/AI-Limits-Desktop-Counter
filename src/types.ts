@@ -63,6 +63,11 @@ export interface BridgeSettings {
   prefer: "stable" | "testing" | "any";
 }
 
+export interface StartCounterSettings {
+  enabled: boolean;
+  providers: string[];
+}
+
 export interface Settings {
   window: WindowSettings;
   refresh: RefreshSettings;
@@ -78,6 +83,8 @@ export interface Settings {
   checkUpdates: boolean;
   /** Login folder per provider id; a missing or empty entry keeps the CLI's default. */
   loginFolders: Record<string, string>;
+  /** Opt-in: send a tiny message once when a 5-hour window is idle to start its timer. */
+  startCounter: StartCounterSettings;
 }
 
 export interface Theme {
@@ -118,6 +125,8 @@ export interface CatalogEntry {
   program?: string;
   setup?: ProviderSetup;
   links: Record<string, string>;
+  /** Whether this provider has a command to auto-start an idle 5-hour counter. */
+  supportsStartCounter?: boolean;
 }
 
 export interface BuildInfo {

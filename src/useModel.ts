@@ -38,6 +38,11 @@ const CATALOG = [claude, codex, antigravity, grok].map((provider) => ({
   program: provider.command?.program,
   setup: provider.setup,
   links: ("links" in provider ? provider.links : {}) as Record<string, string>,
+  supportsStartCounter: Boolean(
+    "startCounterArgs" in provider &&
+      Array.isArray(provider.startCounterArgs) &&
+      provider.startCounterArgs.length > 0,
+  ),
 }));
 
 function shippedSettings(): Settings {
@@ -134,6 +139,7 @@ function browserSnapshot(
       program: provider.program,
       setup: provider.setup,
       links: provider.links,
+      supportsStartCounter: provider.supportsStartCounter,
     })),
     notices: [],
     settings,

@@ -57,7 +57,9 @@ committed.
   "providers": ["claude-code", "codex", "antigravity", "grok"],
   "bridge": { "enabled": true, "ports": [7700, 7701], "prefer": "stable" },
   "demo": false,
-  "checkUpdates": true
+  "checkUpdates": true,
+  "loginFolders": {},
+  "startCounter": { "enabled": false, "providers": ["claude-code", "codex", "antigravity", "grok"] }
 }
 ```
 
@@ -118,6 +120,15 @@ committed.
   `AI Limits Desktop Counter` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
   The command is the current executable, quoted when the path contains spaces. On other
   systems the value is saved and the log says it applies only on Windows.
+- `startCounter` (Settings → Refresh → "Start 5h counter automatically", default off):
+  `enabled` (boolean) and `providers` (array of provider ids). When enabled, if a fresh
+  healthy CLI read reports a selected provider's `five_hour` window as idle (0% used and
+  no active reset countdown) and its persistent `counterStartFlag` in `cache.json` is `0`,
+  the widget persists `counterStartFlag = 1` first, runs the provider's tiny `"hi"`
+  command hidden on the invisible desktop, and on success performs one immediate follow-up
+  limit read. Once the `five_hour` window becomes active (`used > 0` or a future reset
+  time), `counterStartFlag` resets to `0`. Skipped in Demo mode, while AgenticOS is
+  connected, or for providers without a `five_hour` window.
 
 ## tray.json
 
@@ -246,6 +257,10 @@ fields with JSON Pointers):
   no one-line installer.
 - `links.usage` (optional, `https://` only): shown as "Open usage page" in the provider's
   setup steps.
+- `startCounterArgs` (optional, array of strings): arguments passed to `command.program`
+  when `startCounter` triggers for an idle 5-hour window. An empty array `[]` disables
+  auto-start for that provider; omitting it uses the built-in reader's default if one
+  exists, or leaves a custom `command` provider unsupported.
 - A provider file with the id of a built-in provider overrides its fields (e.g. color or
   timeout) without replacing the reader.
 

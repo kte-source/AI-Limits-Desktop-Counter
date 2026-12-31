@@ -148,7 +148,8 @@ This file is loaded in every session, so it holds only the current state and the
 - **Not yet seen working on Windows** (older items are in `docs/windows-checklist.md`): no
   `agy` updater window, the build tools check and `Setup.cmd tools`, the test-build badge,
   the strip after the screens wake, theme switching and opacity, Check for updates, a login
-  into a custom folder, display sleep recovery and Bring back widget.
+  into a custom folder, display sleep recovery, Bring back widget, and opt-in auto-start of
+  idle 5-hour counters on live CLIs.
 
 ## Open issues
 

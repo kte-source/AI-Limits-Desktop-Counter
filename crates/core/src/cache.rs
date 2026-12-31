@@ -19,6 +19,13 @@ pub struct CacheRow {
     pub started_at: Option<String>,
     #[serde(default)]
     pub next_at: Option<String>,
+    /// 1/0 anti-loop guard for auto-starting the 5-hour counter:
+    /// 0 = ready for the next idle cycle; 1 = already sent for this idle cycle.
+    #[serde(default)]
+    pub counter_start_flag: u8,
+    /// RFC3339 timestamp of when the auto-start mini-message was last triggered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counter_start_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -112,6 +119,8 @@ mod tests {
             attempts: 1,
             started_at: Some("2026-01-01T10:00:00Z".into()),
             next_at: Some("2026-01-01T10:01:00Z".into()),
+            counter_start_flag: 1,
+            counter_start_at: Some("2026-01-01T09:59:00Z".into()),
         }
     }
 
@@ -126,6 +135,28 @@ mod tests {
         assert_eq!(loaded[0].snapshot.id, "claude-code");
         assert!(loaded[0].snapshot.stale);
         assert_eq!(loaded[0].attempts, 1);
+        assert_eq!(loaded[0].counter_start_flag, 1);
+        assert_eq!(
+            loaded[0].counter_start_at.as_deref(),
+            Some("2026-01-01T09:59:00Z")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn older_cache_without_counter_fields_loads_with_zero_flag() {
+        let dir = std::env::temp_dir().join(format!("ai-limits-cache-old-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("cache.json"),
+            r#"{"providers":[{"snapshot":{"id":"codex","name":"OpenAI","tile":"OA","color":"25, 158, 112","windows":[],"money":[],"stale":false,"installed":true},"hold":false,"attempts":0}]}"#,
+        )
+        .unwrap();
+        let loaded = load_cache(&dir).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].counter_start_flag, 0);
+        assert_eq!(loaded[0].counter_start_at, None);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -606,3 +606,22 @@ each, then the read returns what it has. The helper is left alone; only a timeou
 JSON-RPC server that does not leave is killed with its children. The retry minutes (`1, 3`)
 count from the first failure in a row, not from the first read of the installation, and each
 wait starts when the failed read ended.
+
+## 2026-12-31: Opt-in automatic start of idle 5-hour counters with a 1/0 guard
+
+A provider's 5-hour reset countdown only begins once the first tokens are sent. Settings →
+Refresh now offers an opt-in **Start 5h counter automatically** switch (`startCounter.enabled`,
+default off) with per-provider checkboxes (`startCounter.providers`). When enabled, after a
+healthy CLI read reports a provider's `five_hour` window as idle (`used == 0` and no future
+`resetsAt`), the backend checks a persistent `1`/`0` guard in `cache.json`
+(`counterStartFlag`, `counterStartAt`). If the guard is `0`, it writes `1` to `cache.json`
+*before* spawning the CLI with a tiny single-turn `"hi"` prompt on the hidden desktop
+(`readers/spawn.rs`), respecting `loginFolders`, `child_path()`, and
+`AGY_CLI_DISABLE_AUTO_UPDATE=true` for Antigravity. On success it runs one immediate
+follow-up limit read (with triggering disabled so it cannot recurse); on failure it keeps the
+guard at `1`, logs the full redacted output to `log.txt`, and shows a short reason on the row
+without clearing cached windows. Whenever a healthy read shows the `five_hour` window active
+(`used > 0` or a future `resetsAt`), the guard resets to `0` for the next idle cycle. Providers
+without a `five_hour` window, Demo mode, and a connected AgenticOS bridge never trigger. Each
+provider file may override or disable the command with `startCounterArgs`, while built-in
+providers keep compiled defaults so older copied `providers/*.json` files work out of the box.

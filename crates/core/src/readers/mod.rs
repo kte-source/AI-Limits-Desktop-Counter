@@ -24,6 +24,13 @@ pub struct ReadReport {
     pub log: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartCounterReport {
+    pub ok: bool,
+    pub error: Option<String>,
+    pub log: String,
+}
+
 static EXTRA_PATH: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
 
 /// Extra folders searched after `PATH`, such as the PATH stored in the Windows registry:
@@ -224,6 +231,149 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
     report(provider, parsed, &log, now)
 }
 
+/// Resolves the arguments used to send a tiny single-turn message ("hi") to start an idle
+/// 5-hour counter.
+///
+/// - If the provider file specifies non-empty `startCounterArgs`, those win.
+/// - If the provider file specifies `startCounterArgs: []`, auto-start is disabled for it.
+/// - Otherwise, built-in providers fall back to their compiled defaults so installs with
+///   older copied `providers/*.json` files work out of the box.
+pub fn start_counter_args(provider: &ProviderConfig) -> Option<Vec<String>> {
+    match &provider.start_counter_args {
+        Some(args) if !args.is_empty() => Some(args.clone()),
+        Some(_) => None,
+        None => builtin_start_counter_args(&provider.reader),
+    }
+}
+
+/// Sends the provider's tiny single-turn message in the configured login folder
+/// (`settings.loginFolders`), or in the CLI's default folder when none is set.
+/// A missing or invalid login folder fails cleanly without falling back to the default login.
+pub fn start_counter_in(
+    provider: &ProviderConfig,
+    folders: &std::collections::BTreeMap<String, String>,
+) -> StartCounterReport {
+    match crate::login::login_folder(provider, folders, |key| std::env::var(key).ok()) {
+        Ok(None) => start_counter(provider),
+        Ok(Some(folder)) if !folder.path.is_dir() => StartCounterReport {
+            ok: false,
+            error: Some(format!(
+                "login folder {} does not exist",
+                folder.path.display()
+            )),
+            log: String::new(),
+        },
+        Ok(Some(folder)) => {
+            let mut report = start_counter(&crate::login::with_login_folder(provider, &folder));
+            report.log = format!("{}={}\n{}", folder.env, folder.path.display(), report.log);
+            report
+        }
+        Err(err) => StartCounterReport {
+            ok: false,
+            error: Some(err),
+            log: String::new(),
+        },
+    }
+}
+
+/// Runs the provider's mini-message command hidden on the invisible desktop (`run_collect`),
+/// respecting `child_path()` and `add_builtin_env` (including `AGY_CLI_DISABLE_AUTO_UPDATE=true`).
+pub fn start_counter(provider: &ProviderConfig) -> StartCounterReport {
+    let windows = cfg!(windows);
+    let Some(args) = start_counter_args(provider) else {
+        return StartCounterReport {
+            ok: false,
+            error: Some("no start-counter command configured".into()),
+            log: String::new(),
+        };
+    };
+    let command = provider.command.as_ref();
+    let program_name = command
+        .map(|item| item.program.as_str())
+        .unwrap_or("missing");
+    let mut extra = command.map(|item| item.paths.clone()).unwrap_or_default();
+    for path in builtin_paths(&provider.reader) {
+        if !extra.iter().any(|item| item.eq_ignore_ascii_case(path)) {
+            extra.push((*path).to_string());
+        }
+    }
+    let Some(found) = locate_program(program_name, &extra) else {
+        return StartCounterReport {
+            ok: false,
+            error: Some("not installed".into()),
+            log: String::new(),
+        };
+    };
+    let mut env: Vec<(String, String)> = command
+        .map(|item| {
+            item.env
+                .iter()
+                .filter_map(|(key, value)| {
+                    value.as_str().map(|text| (key.clone(), text.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    add_builtin_env(&provider.reader, &mut env);
+    if let Some(path) = child_path() {
+        if !env.iter().any(|(key, _)| key.eq_ignore_ascii_case("PATH")) {
+            env.push(("PATH".into(), path));
+        }
+    }
+    let program = Program {
+        program: found.display().to_string(),
+        args: args.clone(),
+        env,
+        timeout: Duration::from_secs(provider.timeout_seconds.max(1)),
+    };
+    let output = match run_collect(&program, windows) {
+        Ok(output) => output,
+        Err(err) => {
+            return StartCounterReport {
+                ok: false,
+                error: Some(short_err(&err)),
+                log: format!("program: {} {}\nerror: {err}", found.display(), args.join(" ")),
+            };
+        }
+    };
+    let mut log = format!(
+        "program: {} {}\nexit: {:?}\nstdout:\n{}\nstderr:\n{}",
+        found.display(),
+        args.join(" "),
+        output.code,
+        output.stdout,
+        output.stderr
+    );
+    if let Some(note) = &output.note {
+        log.push_str(&format!("\nnote: {note}"));
+    }
+    if output.timed_out {
+        return StartCounterReport {
+            ok: false,
+            error: Some("timeout".into()),
+            log,
+        };
+    }
+    if output.code == Some(0) {
+        return StartCounterReport {
+            ok: true,
+            error: None,
+            log,
+        };
+    }
+    let detail = first_line(&output.stderr).or_else(|| first_line(&output.stdout));
+    let code = output.code.unwrap_or(1);
+    let reason = match detail {
+        Some(line) => format!("exit {code}: {line}"),
+        None => format!("exit {code}"),
+    };
+    StartCounterReport {
+        ok: false,
+        error: Some(short_err(&reason)),
+        log,
+    }
+}
+
 fn drive_codex(program: &Program, windows: bool) -> (Parsed, run::Output) {
     let mut state = CodexState::new();
     match converse(program, windows, &mut |line| state.on_line(line)) {
@@ -374,6 +524,33 @@ fn builtin_args(reader: &str) -> Option<Vec<String>> {
     Some(args.iter().map(|arg| (*arg).to_string()).collect())
 }
 
+fn builtin_start_counter_args(reader: &str) -> Option<Vec<String>> {
+    let args: &[&str] = match reader {
+        "builtin:claude-code" => &[
+            "-p",
+            "hi",
+            "--output-format",
+            "json",
+            "--setting-sources",
+            "project,local",
+            "--no-session-persistence",
+        ],
+        "builtin:codex" => &["exec", "--skip-git-repo-check", "--ephemeral", "--json", "hi"],
+        "builtin:antigravity" => &["--print", "hi", "--output-format", "json"],
+        "builtin:grok" => &[
+            "-p",
+            "hi",
+            "--output-format",
+            "json",
+            "--max-turns",
+            "1",
+            "--no-memory",
+        ],
+        _ => return None,
+    };
+    Some(args.iter().map(|arg| (*arg).to_string()).collect())
+}
+
 fn first_line(text: &str) -> Option<String> {
     text.lines()
         .find(|line| !line.trim().is_empty())
@@ -508,5 +685,113 @@ sys.stdout.flush()
             output.stderr
         );
         assert!((parsed.windows[0].used - 0.10).abs() < 0.001);
+    }
+
+    #[test]
+    fn start_counter_args_resolves_overrides_empty_and_builtins() {
+        let config = load_config(&repo_defaults_dir(), Path::new("/this/does/not/exist"));
+        for id in ["claude-code", "codex", "antigravity", "grok"] {
+            let mut provider = config
+                .providers
+                .iter()
+                .find(|item| item.id == id)
+                .unwrap()
+                .clone();
+            // Shipped provider JSON includes startCounterArgs
+            assert!(start_counter_args(&provider).is_some(), "{id} shipped");
+            // Older copied provider JSON without startCounterArgs falls back to built-in default
+            provider.start_counter_args = None;
+            let builtin = start_counter_args(&provider);
+            assert!(builtin.is_some(), "{id} builtin fallback");
+            // Explicit empty list disables auto-start
+            provider.start_counter_args = Some(Vec::new());
+            assert_eq!(start_counter_args(&provider), None);
+            // Custom override wins
+            provider.start_counter_args = Some(vec!["custom".into(), "hi".into()]);
+            assert_eq!(
+                start_counter_args(&provider),
+                Some(vec!["custom".into(), "hi".into()])
+            );
+        }
+        // A generic command provider without startCounterArgs is unsupported
+        let mut custom = config.providers[0].clone();
+        custom.reader = "command".into();
+        custom.start_counter_args = None;
+        assert_eq!(start_counter_args(&custom), None);
+    }
+
+    #[test]
+    fn start_counter_in_rejects_missing_or_relative_login_folder() {
+        let config = load_config(&repo_defaults_dir(), Path::new("/this/does/not/exist"));
+        let codex = config.providers.iter().find(|item| item.id == "codex").unwrap();
+        let missing = std::env::temp_dir().join("ai-limits-start-counter-no-folder");
+        let folders = std::collections::BTreeMap::from([(
+            "codex".to_string(),
+            missing.display().to_string(),
+        )]);
+        let report = start_counter_in(codex, &folders);
+        assert!(!report.ok);
+        assert!(report.error.unwrap().contains("does not exist"));
+
+        let relative = std::collections::BTreeMap::from([("codex".to_string(), "rel\\codex".to_string())]);
+        let report = start_counter_in(codex, &relative);
+        assert!(!report.ok);
+        assert!(report.error.unwrap().contains("not a full path"));
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn start_counter_runs_hidden_and_passes_env_and_reports_failure() {
+        let dir = std::env::temp_dir().join(format!("ai-limits-start-ok-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = load_config(&repo_defaults_dir(), Path::new("/this/does/not/exist"));
+        let mut agy = config
+            .providers
+            .iter()
+            .find(|item| item.id == "antigravity")
+            .unwrap()
+            .clone();
+        agy.command.as_mut().unwrap().program = "cmd.exe".into();
+        agy.command.as_mut().unwrap().paths.clear();
+        agy.start_counter_args = Some(vec![
+            "/d".into(),
+            "/c".into(),
+            "echo".into(),
+            "%AGY_CLI_DISABLE_AUTO_UPDATE%".into(),
+        ]);
+        let ok = start_counter(&agy);
+        assert!(ok.ok, "{ok:?}");
+        assert!(ok.log.contains("true"), "{}", ok.log);
+
+        agy.start_counter_args = Some(vec!["/d".into(), "/c".into(), "echo boom 1>&2 & exit 2".into()]);
+        let failed = start_counter(&agy);
+        assert!(!failed.ok);
+        let err = failed.error.unwrap();
+        assert!(err.contains("exit 2") && err.contains("boom"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn start_counter_runs_hidden_and_reports_failure_unix() {
+        let config = load_config(&repo_defaults_dir(), Path::new("/this/does/not/exist"));
+        let mut agy = config
+            .providers
+            .iter()
+            .find(|item| item.id == "antigravity")
+            .unwrap()
+            .clone();
+        agy.command.as_mut().unwrap().program = "/bin/sh".into();
+        agy.command.as_mut().unwrap().paths.clear();
+        agy.start_counter_args = Some(vec!["-c".into(), "echo $AGY_CLI_DISABLE_AUTO_UPDATE".into()]);
+        let ok = start_counter(&agy);
+        assert!(ok.ok, "{ok:?}");
+        assert!(ok.log.contains("true"), "{}", ok.log);
+
+        agy.start_counter_args = Some(vec!["-c".into(), "echo boom >&2; exit 2".into()]);
+        let failed = start_counter(&agy);
+        assert!(!failed.ok);
+        let err = failed.error.unwrap();
+        assert!(err.contains("exit 2") && err.contains("boom"), "{err}");
     }
 }

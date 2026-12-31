@@ -180,6 +180,24 @@ without those amounts stays a percent window, not a dollar row.
 - Demo mode, and a connected AgenticOS bridge, skip the CLIs. The last CLI readings sit
   in `cache.json` in the user config folder and are drawn immediately on the next launch.
 
+## Starting an idle 5-hour counter (opt-in)
+
+When **Start 5h counter automatically** (`startCounter.enabled`) is turned on in Settings
+(default off), a healthy CLI read whose `five_hour` window is idle (`0%` used and no future
+`resetsAt`) triggers one hidden single-turn `"hi"` prompt per idle cycle, guarded by a
+persistent `1`/`0` flag (`counterStartFlag`) in `cache.json`:
+
+- **Claude Code:** `claude -p hi --output-format json --setting-sources project,local --no-session-persistence`
+- **Codex:** `codex exec --skip-git-repo-check --ephemeral --json hi`
+- **Antigravity:** `agy --print hi --output-format json` (with `AGY_CLI_DISABLE_AUTO_UPDATE=true`)
+- **Grok:** `grok -p hi --output-format json --max-turns 1 --no-memory` (only triggers when a
+  `five_hour` window is reported; weekly-only billing payloads are skipped)
+
+Each command is verified against the CLI's `--help` flags and runs through the same hidden
+invisible-desktop runner and `loginFolders` handling as limit reads. Any provider file can
+override or disable these arguments with `startCounterArgs`. Live prompts against real user
+accounts are not run by automated tests.
+
 ## Not covered
 
 Gemini CLI and Cursor have no official limits command; AgenticOS reads only their token
