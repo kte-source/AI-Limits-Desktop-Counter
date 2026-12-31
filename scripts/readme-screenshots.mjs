@@ -2,8 +2,9 @@
  * Generates the README screenshots (`docs/screenshots/*.png`) using the real built widget
  * rendered by Playwright against `vite preview` (demo fixture only, no personal data).
  *
- * Each scene stays tightly cropped around the real app so every meter and number stays
- * large and legible in GitHub's README view:
+ * GitHub shows README images about 840 px wide, so the bar scenes stay under 950 px and
+ * hide one demo provider (as if it were turned off in Settings) to keep the numbers readable.
+ * The desktop, browser edge and taskbar around the widget are drawn here, not captured:
  *   1. `above-taskbar.png` — default full-width strip between the browser bottom edge and
  *                            the Windows taskbar / Start menu
  *   2. `on-taskbar.png`    — docked bar sitting directly on the taskbar next to Start and
@@ -317,9 +318,7 @@ function onTaskbarPage(appUrl, barLeft, barWidth) {
       <div class="taskbar">
         <div class="tb-left-apps">
           <div class="tb-icon">${ICONS.start}</div>
-          <div class="tb-icon">${ICONS.explorer}</div>
           <div class="tb-icon active">${ICONS.browser}</div>
-          <div class="tb-icon">${ICONS.terminal}</div>
         </div>
         ${trayHtml()}
       </div>
@@ -356,7 +355,10 @@ function compactPage(appUrl, widgetHeight) {
   </body></html>`;
 }
 
-async function prepareFrame(page) {
+/** The widest demo provider (two model groups) is left out of the bar scenes. */
+const BAR_HIDDEN_PROVIDER = "antigravity";
+
+async function prepareFrame(page, hiddenProvider) {
   const frameEl = await page.locator("#widget-frame").elementHandle();
   if (!frameEl) throw new Error("missing #widget-frame");
   const frame = await frameEl.contentFrame();
@@ -368,9 +370,24 @@ async function prepareFrame(page) {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
   });
+  if (hiddenProvider) {
+    const provider = frame.locator(`.bar-provider[data-provider="${hiddenProvider}"]`);
+    if ((await provider.count()) !== 1) throw new Error(`missing demo provider ${hiddenProvider}`);
+    await provider.evaluate((node) => node.remove());
+    // The bar checks its overflow only when it changes size: nudge it so the fade at its end goes.
+    const width = await frameEl.evaluate((el) => el.clientWidth);
+    for (const next of [width - 40, width]) {
+      await frameEl.evaluate((el, px) => { el.style.width = `${px}px`; }, next);
+      await page.waitForTimeout(100);
+    }
+  }
   await frame.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(150);
   return frame;
+}
+
+function overflows(frame) {
+  return frame.locator(".bar-line").evaluate((node) => node.scrollWidth > node.clientWidth + 1);
 }
 
 try {
@@ -390,24 +407,22 @@ try {
   const compactHeight = Number(await page.evaluate(() => document.documentElement.dataset.fitHeight));
 
   // 1. Strip above the taskbar (default): slim browser bottom edge + real 32px strip + Windows taskbar.
-  const aboveWidth = 1384;
+  const aboveWidth = 940;
   await page.setViewportSize({ width: aboveWidth, height: 132 });
   await page.setContent(aboveTaskbarPage(`${BASE_URL}/?fixture=demo&bar=above-taskbar&motion=off`, aboveWidth), {
     waitUntil: "networkidle",
   });
-  const aboveFrame = await prepareFrame(page);
-  const aboveOverflow = await aboveFrame.locator(".bar-line").getAttribute("data-overflow");
-  if (aboveOverflow === "true") throw new Error("above-taskbar README shot overflows");
+  const aboveFrame = await prepareFrame(page, BAR_HIDDEN_PROVIDER);
+  if (await overflows(aboveFrame)) throw new Error("above-taskbar README shot overflows");
   await page.screenshot({ path: path.join(out, "above-taskbar.png") });
 
   // 2. Bar on the taskbar: slim browser bottom edge + Windows taskbar with real 48px bar next to Start/browser.
-  await page.setViewportSize({ width: 1240, height: 100 });
-  await page.setContent(onTaskbarPage(`${BASE_URL}/?fixture=demo&bar=on-taskbar&motion=off`, 184, 812), {
+  await page.setViewportSize({ width: 880, height: 100 });
+  await page.setContent(onTaskbarPage(`${BASE_URL}/?fixture=demo&bar=on-taskbar&motion=off`, 100, 590), {
     waitUntil: "networkidle",
   });
-  const onFrame = await prepareFrame(page);
-  const onOverflow = await onFrame.locator(".bar-line").getAttribute("data-overflow");
-  if (onOverflow === "true") throw new Error("on-taskbar README shot overflows");
+  const onFrame = await prepareFrame(page, BAR_HIDDEN_PROVIDER);
+  if (await overflows(onFrame)) throw new Error("on-taskbar README shot overflows");
   await page.screenshot({ path: path.join(out, "on-taskbar.png") });
 
   // 3. Compact floating widget: clean bottom-right corner above the taskbar (no distracting fake window).

@@ -3,28 +3,29 @@
 A tiny always-on-top Windows widget that shows what is left of your AI subscription limits
 (Claude Code, Codex, Antigravity, Grok, and any provider you add in a config file): the
 5-hour and weekly windows as percent left, plus dollar amounts where the provider reports
-them. It sits in a screen corner, can be moved and resized, and has a tray menu you can
-change by editing a JSON file.
+them. By default it is a slim strip just above the taskbar; it can also sit on the taskbar
+or float in a screen corner. It has a tray menu you can change by editing a JSON file.
+
+The screenshots show the real widget with demo data; the desktop and taskbar around it are
+illustrative.
 
 ### Above the taskbar (default)
 
-On first start the widget sits as a full-width strip **directly below your browser and above the Windows taskbar / Start menu**. It registers as a Windows app bar, so maximized windows stop above it (demo data):
+A full-width strip. Maximized windows stop above it.
 
-![Docked strip above the Windows taskbar and Start menu, below a browser window (demo data)](docs/screenshots/above-taskbar.png)
+![Strip with the limits of three providers above the taskbar](docs/screenshots/above-taskbar.png)
 
-### On the taskbar (optional)
+### On the taskbar
 
-In **Settings → Window → Docked bar**, you can switch the bar to sit directly on the Windows taskbar next to the Start menu and pinned apps instead (demo data):
+Choose it in **Settings → Window → Docked bar**.
 
-![Docked bar on the Windows taskbar next to the Start menu and browser icon (demo data)](docs/screenshots/on-taskbar.png)
+![Bar with the limits of three providers on the taskbar](docs/screenshots/on-taskbar.png)
 
-### Compact floating widget
+### Floating
 
-Click `⇱` to undock into a compact floating card pinned to a screen corner above the taskbar (demo data):
+Click `⇱` on the bar to turn it into a window you can move and resize.
 
-<p>
-  <img src="docs/screenshots/compact.png" alt="Compact floating widget docked to the bottom-right corner above the taskbar (demo data)" width="392" />
-</p>
+<img src="docs/screenshots/compact.png" alt="Compact widget with four providers in the bottom-right corner" width="392" />
 
 The app runs the official CLIs you are already logged into. It never reads their login
 tokens. When AgenticOS is open on this machine it reads that dashboard on `127.0.0.1`

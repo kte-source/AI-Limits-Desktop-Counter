@@ -131,18 +131,12 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
-- `task/readme-screenshots` (pushed, awaiting merge to `dev`): **README screenshots from
-  the real program**. Replaced the old AgenticOS reference image in `README.md` with three
-  screenshots rendered from the built widget in demo mode (`scripts/readme-screenshots.mjs`,
-  `npm run shots:readme`): `docs/screenshots/above-taskbar.png` (full-width strip below a
-  browser window and above the Windows Start menu/taskbar),
-  `docs/screenshots/on-taskbar.png` (bar directly on the taskbar next to Start and the
-  browser icon), and `docs/screenshots/compact.png` (compact floating corner widget above
-  the taskbar). Checked here: `npm run typecheck`, `npm run build`, `npm run shots`,
-  `npm run shots:readme`, `npm run test:scripts`, `cargo test -p ai-limits-core`, and visual
-  inspection of all three generated PNGs. **Untested on Windows:** desktop window
-  compositing (these showcase images compose the real built UI in a transparent Playwright
-  iframe over a desktop backdrop; no personal data).
+- `task/readme-screenshots`: **README screenshots of the real widget**. Three images in
+  `docs/screenshots/` (strip above the taskbar, bar on the taskbar, floating compact) replace
+  the AgenticOS reference image; `npm run shots:readme` makes them from the built app with
+  demo data over a drawn desktop. The bar images show three providers so the numbers stay
+  readable at GitHub's width, and the README intro names the strip as the default. Docs and a
+  script only, nothing to test on Windows.
 - `build-261228.0` (released to `main` at the owner's request, via `dev-261228.0`),
   `claude/bar-width-after-wake`: **the strip keeps its full width
   after the screens wake**. The owner's strip came back at about half the screen width.

@@ -535,6 +535,8 @@ fixture (`scripts/readme-screenshots.mjs`, `npm run shots:readme`):
   corner above the taskbar.
 
 Each scene embeds the live built app inside a transparent iframe (`data-browser="0"`) over
-a clean synthetic desktop/browser backdrop (using the shipped `32x32.png` icon in the tray
-and demo data only, with zero personal data) so screenshots stay reproducible whenever the
-UI changes.
+a drawn desktop, browser edge and taskbar (demo data only), so the images can be made again
+whenever the UI changes. The README says that these surroundings are illustrative. GitHub
+shows README images about 840 px wide, so the bar scenes are at most 940 px wide and leave
+out one demo provider (Google, the widest); at the full width of four providers the numbers
+were too small to read.
