@@ -131,6 +131,13 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `claude/build-tools-check` (pushed, not merged): **testing `dev` or a task branch says it
+  needs build tools**. The update scripts and the Update button of a source build check for
+  Rust and the C++ build tools before touching the folder, offer `Setup.cmd tools`, say
+  which widget stays installed when something fails, and "(installed now)" names the build
+  in `bin\` (`release.txt` or the new `built.txt`), not the checked-out code. Checked here:
+  `npm run test:scripts`. **Untested on Windows:** every `.cmd` change, the `vswhere` check,
+  the install offer. The check works only in folders whose scripts include it.
 - `dev-261231.0` (merged into `dev` at the owner's request), `task/readme-screenshots`:
   **README screenshots of the real widget**. Three images in
   `docs/screenshots/` (strip above the taskbar, bar on the taskbar, floating compact) replace

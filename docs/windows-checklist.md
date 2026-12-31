@@ -92,6 +92,9 @@ tray, the registry, an NSIS installer, or a logged-in CLI.
 
 - [ ] The newest GitHub Release has `ai-limits-desktop-counter.exe` and its `.sha256`.
       Downloading and double-clicking the executable alone starts the widget.
+- [ ] On a PC without Rust: `Update-Test-Branch.cmd` says branches are built from source,
+      lists what is missing, changes nothing when a branch is picked, offers the setup, and
+      "(installed now)" stays on the build in `bin\`.
 - [ ] A fresh ZIP of `main`: `Setup.cmd` downloads into `bin\` without asking for Node.js,
       Rust or the C++ tools, and `Start.cmd` runs it. A new install starts as the strip
       above the taskbar; after ⇱ and a restart it starts as a window.

@@ -116,6 +116,12 @@ result are in `log.txt`.
 The scripts do the same from the folder. Switching branches needs
 [Git for Windows](https://git-scm.com) (`winget install -e --id Git.Git`) and Node.js.
 
+**Testing `dev` or a task branch builds the widget on your PC, so it also needs Rust and
+the Microsoft C++ build tools.** Only `main` is downloaded ready-made. The update scripts
+check this before they change anything; if a tool is missing they say so, offer to set it
+up (`Setup.cmd tools`, which asks before installing) and leave the installed widget as it
+is. If a build fails, the message names the widget that is still installed.
+
 - `Update-Stable.cmd` fetches the newest `main` from GitHub and downloads its released
   build (no build tools; without Node.js or git it only downloads the release).
 - `Update-Dev.cmd` fetches `dev` (the integration branch) and builds it
