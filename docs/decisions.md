@@ -594,6 +594,6 @@ replaces "history stays in git" from 2026-12-30.
 ## 2026-12-31: Setup runs after the update script has exited
 
 A program started while Node has read from the console can lose its key presses on Windows
-(the owner's Y at Setup's `choice` prompt did nothing; the open read is the inferred cause).
+(the owner's Y at Setup's `choice` prompt did nothing; reproduced on Windows on 2026-12-31).
 The update script never starts an interactive child: it exits with code 10 and the `.cmd`
 file starts `Setup.cmd tools`.
