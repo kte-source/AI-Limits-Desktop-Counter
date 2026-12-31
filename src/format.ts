@@ -104,6 +104,10 @@ export function issueText(issue: Issue, strings: Strings): string {
       return strings.noSubscription;
     case "timeout":
       return strings.timeout;
+    case "counter-failed":
+      return strings.counterFailed(issue.detail || strings.failed);
+    case "counter-idle":
+      return strings.counterIdle;
     case "message":
       return issue.detail || strings.failed;
     default:

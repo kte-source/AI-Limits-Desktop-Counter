@@ -607,21 +607,27 @@ JSON-RPC server that does not leave is killed with its children. The retry minut
 count from the first failure in a row, not from the first read of the installation, and each
 wait starts when the failed read ended.
 
-## 2026-12-31: Opt-in automatic start of idle 5-hour counters with a 1/0 guard
+## 2026-12-31: Opt-in automatic start of idle 5-hour counters
 
-A provider's 5-hour reset countdown only begins once the first tokens are sent. Settings →
-Refresh now offers an opt-in **Start 5h counter automatically** switch (`startCounter.enabled`,
-default off) with per-provider checkboxes (`startCounter.providers`). When enabled, after a
-healthy CLI read reports a provider's `five_hour` window as idle (`used == 0` and no future
-`resetsAt`), the backend checks a persistent `1`/`0` guard in `cache.json`
-(`counterStartFlag`, `counterStartAt`). If the guard is `0`, it writes `1` to `cache.json`
-*before* spawning the CLI with a tiny single-turn `"hi"` prompt on the hidden desktop
-(`readers/spawn.rs`), respecting `loginFolders`, `child_path()`, and
-`AGY_CLI_DISABLE_AUTO_UPDATE=true` for Antigravity. On success it runs one immediate
-follow-up limit read (with triggering disabled so it cannot recurse); on failure it keeps the
-guard at `1`, logs the full redacted output to `log.txt`, and shows a short reason on the row
-without clearing cached windows. Whenever a healthy read shows the `five_hour` window active
-(`used > 0` or a future `resetsAt`), the guard resets to `0` for the next idle cycle. Providers
-without a `five_hour` window, Demo mode, and a connected AgenticOS bridge never trigger. Each
-provider file may override or disable the command with `startCounterArgs`, while built-in
-providers keep compiled defaults so older copied `providers/*.json` files work out of the box.
+A provider's 5-hour countdown only begins once the first tokens are sent (the owner's
+experience with OpenAI, Anthropic and Google). Settings → Refresh offers **Start 5h counter
+automatically** (`startCounter`, default off) with a checkbox per provider. After a healthy
+CLI read with an idle `five_hour` window the backend sends one "hi" and reads the limits
+again. It spends the user's limits while nobody watches, so:
+
+- **Two guards.** The `1`/`0` flag (`counterStartFlag` in `cache.json`): one message per idle
+  window. The hard cap: one message per provider in 4 hours, whatever else happens. It lives
+  in `counter-start.txt`, written under a file lock *before* the CLI starts, so it holds with a
+  broken `cache.json` and with two widgets on one PC. If it cannot be written, nothing is sent.
+  Four hours and not five, because a provider may round the start of a window down.
+- **A failure is loud and not final.** The reason stays on the provider's row until the window
+  runs, also when the message was sent and the window is still idle 10 minutes later. The next
+  try comes after the 4 hours.
+- **Nothing is sent** with the weekly limit used up (it could only fail or cost extra), in
+  Demo mode, with AgenticOS connected, or without a `five_hour` window.
+- **As little as possible is run:** an empty working folder (the CLI would otherwise read and
+  follow the project files of the folder the widget started from), Claude Code's `haiku` alias
+  without tools (about a fifth of the request of the default model with tools), Codex's own
+  default model without the user's `config.toml`, in a read-only sandbox.
+- The commands are compiled in and not in the shipped provider files, which are copied to the
+  user's folder once and would keep an old command forever. `startCounterArgs` overrides them.

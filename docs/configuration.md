@@ -121,14 +121,13 @@ committed.
   The command is the current executable, quoted when the path contains spaces. On other
   systems the value is saved and the log says it applies only on Windows.
 - `startCounter` (Settings → Refresh → "Start 5h counter automatically", default off):
-  `enabled` (boolean) and `providers` (array of provider ids). When enabled, if a fresh
-  healthy CLI read reports a selected provider's `five_hour` window as idle (0% used and
-  no active reset countdown) and its persistent `counterStartFlag` in `cache.json` is `0`,
-  the widget persists `counterStartFlag = 1` first, runs the provider's tiny `"hi"`
-  command hidden on the invisible desktop, and on success performs one immediate follow-up
-  limit read. Once the `five_hour` window becomes active (`used > 0` or a future reset
-  time), `counterStartFlag` resets to `0`. Skipped in Demo mode, while AgenticOS is
-  connected, or for providers without a `five_hour` window.
+  `enabled` (boolean) and `providers` (array of provider ids). When a CLI read shows that a
+  selected provider's `five_hour` window has not started, the widget sends a tiny "hi" hidden
+  and reads the limits again. It uses a little of the subscription limit: at most one message
+  per provider every 4 hours (the times are in `counter-start.txt` in this folder), none with
+  the weekly limit used up. If the window does not start, the reason stays on the provider's
+  row. Skipped in Demo mode, while AgenticOS is connected, and for providers without a
+  `five_hour` window.
 
 ## tray.json
 
@@ -259,8 +258,8 @@ fields with JSON Pointers):
   setup steps.
 - `startCounterArgs` (optional, array of strings): arguments passed to `command.program`
   when `startCounter` triggers for an idle 5-hour window. An empty array `[]` disables
-  auto-start for that provider; omitting it uses the built-in reader's default if one
-  exists, or leaves a custom `command` provider unsupported.
+  auto-start for that provider; omitting it (as the shipped files do) uses the built-in
+  reader's command, or leaves a custom `command` provider unsupported.
 - A provider file with the id of a built-in provider overrides its fields (e.g. color or
   timeout) without replacing the reader.
 

@@ -31,6 +31,9 @@ pub struct StartCounterReport {
     pub log: String,
 }
 
+/// Shortest time the mini-message gets, whatever the provider's read timeout is.
+const START_TIMEOUT_SECONDS: u64 = 120;
+
 static EXTRA_PATH: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
 
 /// Extra folders searched after `PATH`, such as the PATH stored in the Windows registry:
@@ -161,6 +164,7 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
         program: found.display().to_string(),
         args,
         env,
+        cwd: None,
         timeout: Duration::from_secs(provider.timeout_seconds.max(1)),
     };
     let (parsed, output) = match provider.reader.as_str() {
@@ -304,6 +308,16 @@ pub fn start_counter(provider: &ProviderConfig) -> StartCounterReport {
             log: String::new(),
         };
     };
+    // An empty folder: the CLI would otherwise read the project files (AGENTS.md, CLAUDE.md,
+    // settings, hooks) of whatever folder the widget was started from, and act on them.
+    let cwd = std::env::temp_dir().join("ai-limits-counter-start");
+    if let Err(err) = std::fs::create_dir_all(&cwd) {
+        return StartCounterReport {
+            ok: false,
+            error: Some(short_err(&format!("{}: {err}", cwd.display()))),
+            log: String::new(),
+        };
+    }
     let mut env: Vec<(String, String)> = command
         .map(|item| {
             item.env
@@ -324,7 +338,9 @@ pub fn start_counter(provider: &ProviderConfig) -> StartCounterReport {
         program: found.display().to_string(),
         args: args.clone(),
         env,
-        timeout: Duration::from_secs(provider.timeout_seconds.max(1)),
+        cwd: Some(cwd),
+        // A model answers slower than a limits command; a kill here would waste the message.
+        timeout: Duration::from_secs(provider.timeout_seconds.max(START_TIMEOUT_SECONDS)),
     };
     let output = match run_collect(&program, windows) {
         Ok(output) => output,
@@ -354,24 +370,61 @@ pub fn start_counter(provider: &ProviderConfig) -> StartCounterReport {
             log,
         };
     }
-    if output.code == Some(0) {
+    let reported = reported_error(&output.stdout);
+    if output.code == Some(0) && reported.is_none() {
         return StartCounterReport {
             ok: true,
             error: None,
             log,
         };
     }
-    let detail = first_line(&output.stderr).or_else(|| first_line(&output.stdout));
-    let code = output.code.unwrap_or(1);
-    let reason = match detail {
-        Some(line) => format!("exit {code}: {line}"),
-        None => format!("exit {code}"),
+    let detail = reported
+        .or_else(|| error_line(&output.stderr))
+        .or_else(|| first_line(&output.stdout));
+    let reason = match (detail, output.code) {
+        (Some(line), Some(0)) => line,
+        (Some(line), code) => format!("exit {}: {line}", code.unwrap_or(1)),
+        (None, code) => format!("exit {}", code.unwrap_or(1)),
     };
     StartCounterReport {
         ok: false,
         error: Some(short_err(&reason)),
         log,
     }
+}
+
+/// The failure a CLI reports in its JSON output, some of them with exit code 0: Claude Code's
+/// `is_error`, Codex's `turn.failed`, Antigravity's `status`.
+fn reported_error(stdout: &str) -> Option<String> {
+    let whole = serde_json::from_str::<serde_json::Value>(stdout.trim()).ok();
+    let lines = stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line.trim()).ok());
+    whole.into_iter().chain(lines).find_map(|value| {
+        let text = |pointer: &str| value.pointer(pointer).and_then(|item| item.as_str());
+        let failed = value.get("is_error").and_then(|item| item.as_bool()) == Some(true)
+            || text("/type") == Some("turn.failed")
+            || text("/status").is_some_and(|status| {
+                ["ERROR", "FAILED", "FAILURE"].contains(&status.to_ascii_uppercase().as_str())
+            });
+        failed.then(|| {
+            text("/result")
+                .or_else(|| text("/error/message"))
+                .or_else(|| text("/error"))
+                .or_else(|| text("/message"))
+                .unwrap_or("the CLI reported an error")
+                .to_string()
+        })
+    })
+}
+
+/// The line that says what went wrong: CLIs print warnings before it.
+fn error_line(stderr: &str) -> Option<String> {
+    stderr
+        .lines()
+        .find(|line| line.trim_start().to_ascii_lowercase().starts_with("error"))
+        .map(|line| line.trim().to_string())
+        .or_else(|| first_line(stderr))
 }
 
 fn drive_codex(program: &Program, windows: bool) -> (Parsed, run::Output) {
@@ -524,18 +577,36 @@ fn builtin_args(reader: &str) -> Option<Vec<String>> {
     Some(args.iter().map(|arg| (*arg).to_string()).collect())
 }
 
+/// `hi` as cheaply as each CLI allows. The user's own model and tools are not used where the
+/// CLI can turn them off: a "hi" to a large model with every tool costs several times more.
 fn builtin_start_counter_args(reader: &str) -> Option<Vec<String>> {
     let args: &[&str] = match reader {
+        // `--tools=` is "no tools"; one argument, so no empty argument has to survive cmd.exe.
         "builtin:claude-code" => &[
             "-p",
             "hi",
             "--output-format",
             "json",
+            "--model",
+            "haiku",
+            "--tools=",
+            "--strict-mcp-config",
             "--setting-sources",
             "project,local",
             "--no-session-persistence",
         ],
-        "builtin:codex" => &["exec", "--skip-git-repo-check", "--ephemeral", "--json", "hi"],
+        // The default model of Codex, not the one in config.toml: a model outside the
+        // subscription's limit would not start the counter.
+        "builtin:codex" => &[
+            "exec",
+            "--skip-git-repo-check",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--sandbox",
+            "read-only",
+            "--json",
+            "hi",
+        ],
         "builtin:antigravity" => &["--print", "hi", "--output-format", "json"],
         "builtin:grok" => &[
             "-p",
@@ -643,6 +714,7 @@ time.sleep(60)
                 .into(),
             ],
             env: Vec::new(),
+            cwd: None,
             timeout: Duration::from_secs(20),
         };
         let started = std::time::Instant::now();
@@ -675,6 +747,7 @@ sys.stdout.flush()
                 .into(),
             ],
             env: Vec::new(),
+            cwd: None,
             timeout: Duration::from_secs(5),
         };
         let (parsed, output) = drive_codex(&program, false);
@@ -697,12 +770,10 @@ sys.stdout.flush()
                 .find(|item| item.id == id)
                 .unwrap()
                 .clone();
-            // Shipped provider JSON includes startCounterArgs
-            assert!(start_counter_args(&provider).is_some(), "{id} shipped");
-            // Older copied provider JSON without startCounterArgs falls back to built-in default
-            provider.start_counter_args = None;
-            let builtin = start_counter_args(&provider);
-            assert!(builtin.is_some(), "{id} builtin fallback");
+            // Provider files are copied to the user's folder once, so the shipped ones leave
+            // the command out: a fix to the built-in one then reaches everybody.
+            assert_eq!(provider.start_counter_args, None, "{id}");
+            assert!(start_counter_args(&provider).is_some(), "{id} builtin");
             // Explicit empty list disables auto-start
             provider.start_counter_args = Some(Vec::new());
             assert_eq!(start_counter_args(&provider), None);
@@ -718,6 +789,33 @@ sys.stdout.flush()
         custom.reader = "command".into();
         custom.start_counter_args = None;
         assert_eq!(start_counter_args(&custom), None);
+    }
+
+    #[test]
+    fn a_failure_in_the_output_is_found_whatever_the_exit_code() {
+        let claude = r#"{"is_error":true,"result":"You have hit your limit"}"#;
+        assert_eq!(reported_error(claude).as_deref(), Some("You have hit your limit"));
+        let codex = "{\"type\":\"turn.started\"}\n{\"type\":\"turn.failed\",\"error\":{\"message\":\"no quota\"}}";
+        assert_eq!(reported_error(codex).as_deref(), Some("no quota"));
+        assert_eq!(reported_error(r#"{"status":"ERROR"}"#).as_deref(), Some("the CLI reported an error"));
+        assert_eq!(reported_error(r#"{"is_error":false,"result":"Hello"}"#), None);
+        assert_eq!(reported_error("Hello"), None);
+        assert_eq!(
+            error_line("WARNING: old flag\nError: Not logged in").as_deref(),
+            Some("Error: Not logged in")
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn the_message_is_sent_from_an_empty_folder() {
+        let config = load_config(&repo_defaults_dir(), Path::new("/this/does/not/exist"));
+        let mut provider = config.providers[0].clone();
+        provider.command.as_mut().unwrap().program = "/bin/sh".into();
+        provider.start_counter_args = Some(vec!["-c".into(), "pwd; ls -A".into()]);
+        let report = start_counter(&provider);
+        assert!(report.ok, "{report:?}");
+        assert!(report.log.contains("ai-limits-counter-start\n\nstderr"), "{}", report.log);
     }
 
     #[test]

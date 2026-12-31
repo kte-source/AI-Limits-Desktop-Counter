@@ -4,20 +4,21 @@ History of builds, newest on top. Read it only when you need to know what change
 the current state is in `AGENTS.md`, decisions are in `docs/decisions.md`. Add one entry per
 merged task. "Untested" notes say what was true when the build was made.
 
-- `t3/auto-start-5h-counter-setting-with-1-0` (unreleased): **opt-in automatic start of idle
-  5-hour counters with a 1/0 anti-loop guard**. Settings → Refresh adds **Start 5h counter
-  automatically** (default off) and per-provider toggles (`startCounter` in `settings.json`,
-  optional `startCounterArgs` in `providers/*.json` with compiled defaults for built-in
-  providers). When a healthy CLI read reports an idle `five_hour` window (`0%` used, no
-  active countdown) and the provider's persistent `counterStartFlag` in `cache.json` is `0`,
-  the backend saves `counterStartFlag = 1` first, sends one tiny `"hi"` prompt through the
-  hidden invisible-desktop runner (respecting `loginFolders`, `child_path()`, and
-  `AGY_CLI_DISABLE_AUTO_UPDATE=true`), and on success runs one immediate follow-up limit
-  read. Active `five_hour` windows reset the guard to `0`; failures keep it at `1` and show a
-  short reason without wiping cached windows. Checked here: `cargo test --workspace`,
-  typecheck, build, `npm run test:scripts`, Playwright screenshots (`settings-start-counter-*.png`).
-  **Untested on Windows:** live `"hi"` prompts against real logged-in CLIs and observing the
-  subsequent 5-hour countdown start.
+- `t3/auto-start-5h-counter-setting-with-1-0` + `claude/counter-start-safety`: **opt-in
+  automatic start of idle 5-hour counters**. Settings → Refresh has **Start 5h counter
+  automatically** (default off) with a checkbox per provider. When a CLI read shows an idle
+  5 h window, the widget sends one hidden "hi" and reads the limits again. The review of the
+  first version changed: a hard cap of one message per provider every 4 h, kept in
+  `counter-start.txt` under a file lock (a lost or broken `cache.json`, a second widget or
+  jumping readings sent it again before); a start that failed, or was sent without effect,
+  stays on the row until the window runs (it vanished at the next read, and the feature then
+  stayed off silently); nothing is sent with the weekly limit used up; the message runs in an
+  empty folder, for Claude Code on the small model without tools, for Codex without the
+  user's `config.toml` in a read-only sandbox; at least 120 s to answer (Codex had 20); an
+  idle window reported as "now + 5 h" counts as idle; failures reported with exit code 0 are
+  seen. Checked here: all tests, screenshots, the real app on Linux with a fake CLI (eight
+  failure scenarios). **Untested:** a live message on any logged-in CLI, and on Windows
+  beyond compiling and the unit tests.
 - `build-261231.4` (released to `main` at the owner's request, via `dev-261231.6`),
   `claude/limits-read-fixes`: **three limit read fixes**. A helper process a CLI leaves
   behind no longer holds the read (and every later one) by keeping stdout or stderr open; a

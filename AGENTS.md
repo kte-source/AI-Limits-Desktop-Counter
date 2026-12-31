@@ -153,6 +153,9 @@ This file is loaded in every session, so it holds only the current state and the
 
 ## Open issues
 
+- **5h counter auto-start, live check:** no message was sent to a real CLI yet. Check on
+  Windows, per provider, that the countdown starts after the "hi", and what Codex and `agy`
+  report as the reset time of a window that has not started. `log.txt` has the full output.
 - **Widget lost after display sleep, root cause:** the owner saw the strip vanish, its
   space stay reserved and the tray menu do nothing while reads went on (event loop
   stopped). The 2026-12-19 fix recovers and restarts, but the cause is unknown: when it

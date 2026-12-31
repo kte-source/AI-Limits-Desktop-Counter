@@ -15,15 +15,6 @@
     "env": {}
   },
   "timeoutSeconds": 30,
-  "startCounterArgs": [
-    "-p",
-    "hi",
-    "--output-format",
-    "json",
-    "--max-turns",
-    "1",
-    "--no-memory"
-  ],
   "setup": {
     "install": "Grok CLI, the grok command (xAI's PowerShell installer from x.ai).",
     "login": "Start grok once and sign in with your xAI account in the browser.",

@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::ProviderSnapshot;
+use crate::model::{Issue, ProviderSnapshot};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +26,9 @@ pub struct CacheRow {
     /// RFC3339 timestamp of when the auto-start mini-message was last triggered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counter_start_at: Option<String>,
+    /// Why the last start did not work. Shown on the row after every read until the window runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counter_start_error: Option<Issue>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -121,6 +124,7 @@ mod tests {
             next_at: Some("2026-01-01T10:01:00Z".into()),
             counter_start_flag: 1,
             counter_start_at: Some("2026-01-01T09:59:00Z".into()),
+            counter_start_error: None,
         }
     }
 

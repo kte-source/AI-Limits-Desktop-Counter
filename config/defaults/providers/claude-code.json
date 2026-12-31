@@ -13,15 +13,6 @@
     "env": {}
   },
   "timeoutSeconds": 45,
-  "startCounterArgs": [
-    "-p",
-    "hi",
-    "--output-format",
-    "json",
-    "--setting-sources",
-    "project,local",
-    "--no-session-persistence"
-  ],
   "links": {
     "usage": "https://claude.ai/settings/usage"
   },

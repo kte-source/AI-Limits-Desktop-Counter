@@ -34,6 +34,8 @@ export const en = {
   notLoggedIn: "not logged in",
   noSubscription: "no subscription",
   timeout: "timeout",
+  counterFailed: (reason: string) => `5h counter did not start: ${reason}`,
+  counterIdle: "5h counter did not start: the message was sent, but the window is still idle",
   failed: "refresh failed",
   loading: "Loading…",
   loadFailed: "The widget could not load.",
@@ -70,7 +72,7 @@ export const en = {
   minutes: "minutes",
   startCounterEnabled: "Start 5h counter automatically",
   startCounterHelp:
-    "Sends a tiny message (\"hi\") once when a provider's 5-hour window is idle (0% used, no active countdown) so its reset timer starts. Uses a saved 1/0 guard per provider so it never loops. Skipped while Demo data or AgenticOS sync is active.",
+    "Sends a tiny message (\"hi\") when a provider's 5-hour window is idle, so its reset timer starts. It uses a little of your subscription limit, also when you are away: at most one message per provider every 4 hours, and none when the weekly limit is used up. If the timer does not start, the provider's row says why. Off while Demo data or AgenticOS sync is active.",
   startCounterProviders: "Providers",
   startCounterProviderToggle: (name: string) => `Start 5h counter automatically for ${name}`,
   startCounterUnsupported: "not supported",

@@ -182,21 +182,22 @@ without those amounts stays a percent window, not a dollar row.
 
 ## Starting an idle 5-hour counter (opt-in)
 
-When **Start 5h counter automatically** (`startCounter.enabled`) is turned on in Settings
-(default off), a healthy CLI read whose `five_hour` window is idle (`0%` used and no future
-`resetsAt`) triggers one hidden single-turn `"hi"` prompt per idle cycle, guarded by a
-persistent `1`/`0` flag (`counterStartFlag`) in `cache.json`:
+With `startCounter.enabled` (default off) a `five_hour` window that has not started gets one
+hidden "hi". Guards and reasons are in `docs/decisions.md` (2026-12-31). A window counts as
+idle at 0% used with no countdown, or with a reset a full 5 hours ahead (a source may report
+"now + 5 h" until something is used).
 
-- **Claude Code:** `claude -p hi --output-format json --setting-sources project,local --no-session-persistence`
-- **Codex:** `codex exec --skip-git-repo-check --ephemeral --json hi`
-- **Antigravity:** `agy --print hi --output-format json` (with `AGY_CLI_DISABLE_AUTO_UPDATE=true`)
-- **Grok:** `grok -p hi --output-format json --max-turns 1 --no-memory` (only triggers when a
-  `five_hour` window is reported; weekly-only billing payloads are skipped)
+- **Claude Code:** `claude -p hi --output-format json --model haiku --tools= --strict-mcp-config --setting-sources project,local --no-session-persistence`
+- **Codex:** `codex exec --skip-git-repo-check --ephemeral --ignore-user-config --sandbox read-only --json hi`
+- **Antigravity:** `agy --print hi --output-format json` (with `AGY_CLI_DISABLE_AUTO_UPDATE=true`).
+  It uses the model chosen in `agy`; with a model outside the Gemini group the Gemini window
+  stays idle and the row says so.
+- **Grok:** `grok -p hi --output-format json --max-turns 1 --no-memory` (only when a
+  `five_hour` window is reported; weekly-only billing is skipped)
 
-Each command is verified against the CLI's `--help` flags and runs through the same hidden
-invisible-desktop runner and `loginFolders` handling as limit reads. Any provider file can
-override or disable these arguments with `startCounterArgs`. Live prompts against real user
-accounts are not run by automated tests.
+They run in an empty temp folder with the same hidden desktop and `loginFolders` as limit
+reads, for at most 120 s (or `timeoutSeconds`, if longer). The Claude Code, Codex and Grok
+options were checked against the CLIs' `--help`; no live message was sent from here.
 
 ## Not covered
 

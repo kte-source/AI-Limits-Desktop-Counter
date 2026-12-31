@@ -13,13 +13,6 @@
     "env": {}
   },
   "timeoutSeconds": 20,
-  "startCounterArgs": [
-    "exec",
-    "--skip-git-repo-check",
-    "--ephemeral",
-    "--json",
-    "hi"
-  ],
   "setup": {
     "install": "Codex CLI, the codex command (installed with npm, needs Node.js).",
     "login": "Sign in with your ChatGPT account in the browser.",

@@ -38,11 +38,8 @@ const CATALOG = [claude, codex, antigravity, grok].map((provider) => ({
   program: provider.command?.program,
   setup: provider.setup,
   links: ("links" in provider ? provider.links : {}) as Record<string, string>,
-  supportsStartCounter: Boolean(
-    "startCounterArgs" in provider &&
-      Array.isArray(provider.startCounterArgs) &&
-      provider.startCounterArgs.length > 0,
-  ),
+  // The backend has a command for each built-in reader.
+  supportsStartCounter: provider.reader.startsWith("builtin:"),
 }));
 
 function shippedSettings(): Settings {
