@@ -519,6 +519,11 @@ saved; a resize while displays come and go is ignored. A strip that covers the w
 area width is saved as `"full": true`, not as a pixel width, so it fills whichever monitor
 it is on and its resolution.
 
+## 2026-12-30: The status section holds only the current state
+
+`AGENTS.md` is loaded in every session. The per-build log and the finished stage table were removed;
+they stay in git history.
+
 ## 2026-12-30: Test-build version badge on dev and test branches, Settings-only on main
 
 The owner asked to see which test version is running in the corner of the docked bar and in
@@ -577,3 +582,11 @@ Only `main` has a ready-made download; `dev` and task branches are built on the 
 On a PC without Rust the updater used to check out the branch, fail the build and then list
 that branch as installed while the old program kept running. It now checks the tools before
 changing anything, and reads what is installed from markers next to the program in `bin\`.
+
+## 2026-12-31: History lives in CHANGELOG.md, AGENTS.md has a warning size, not a limit
+
+The owner does not want `AGENTS.md` to grow without end (one of their projects passed 140k
+lines) and does not want a hard cap that could cut important information. The per-build log
+and the finished plan moved from `AGENTS.md` to `CHANGELOG.md`, which is read only when
+needed. Past about 400 lines or 30 KB the AI says so and asks whether to clean up. This
+replaces "history stays in git" from 2026-12-30.
