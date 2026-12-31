@@ -10,13 +10,17 @@ import {
   BUILT_MARKER,
   EXE_NAME,
   INSTALL_DIR,
+  MissingToolsError,
   RELEASE_MARKER,
+  SOURCE_MARKER,
   UpdateError,
   branchChoices,
   buildLabel,
   createLog,
+  missingTools,
   objectFormat,
   parseHeads,
+  readInstalled,
   update,
 } from "./update.mjs";
 
@@ -60,6 +64,7 @@ function harness(root, overrides = {}) {
     root,
     log,
     repoUrl: remote,
+    checkTools: () => [],
     install: async () => {
       calls.install++;
       mkdirSync(join(root, "node_modules"), { recursive: true });
@@ -237,4 +242,60 @@ test("a failed build restarts the old widget and is retried next time", async ()
   const result = await update({ ...retry.opts, branch: "dev" });
   assert.equal(result.changed, true);
   assert.equal(retry.calls.build, 1);
+});
+
+test("missing build tools leave the folder and the installed widget as they were", async () => {
+  const root = zipFolder("no-tools");
+  await update({ ...harness(root).opts, branch: "main" });
+  const head = git(root, "rev-parse", "HEAD");
+  writeFileSync(join(root, "README.md"), "my edit\n");
+  const { calls, opts } = harness(root, { running: true, checkTools: () => ["Rust"] });
+  await assert.rejects(
+    update({ ...opts, branch: "claude/new-task" }),
+    (err) => err instanceof MissingToolsError && /missing: Rust\. Nothing was changed\..*still the old one: build-x/.test(err.message),
+  );
+  assert.equal(git(root, "rev-parse", "HEAD"), head);
+  assert.equal(git(root, "branch", "--show-current"), "main");
+  assert.equal(readFileSync(join(root, "README.md"), "utf8"), "my edit\n");
+  assert.deepEqual(calls, { install: 0, build: 0, release: 0, stop: 0, start: 0 });
+});
+
+test("main needs no build tools", async () => {
+  const root = zipFolder("no-tools-main");
+  const result = await update({ ...harness(root, { checkTools: () => ["Rust"] }).opts, branch: "main" });
+  assert.equal(result.release, true);
+});
+
+test("after a failed build the menu still names the installed release, not the folder's code", async () => {
+  const root = zipFolder("failed-marks");
+  await update({ ...harness(root).opts, branch: "main" });
+  const failing = harness(root, {
+    build: async () => {
+      throw new UpdateError("The build failed (exit code 1).");
+    },
+  });
+  await assert.rejects(update({ ...failing.opts, branch: "claude/new-task" }), /was NOT installed\. The widget in this folder is still the old one: build-x/);
+  let offered;
+  await update({
+    ...harness(root).opts,
+    choose: async (branches, installed, checkedOut) => {
+      offered = { installed, checkedOut };
+      return null;
+    },
+  });
+  assert.deepEqual(offered, { installed: "main", checkedOut: "claude/new-task" });
+});
+
+test("a source build records which branch is installed", async () => {
+  const root = zipFolder("record");
+  await update({ ...harness(root).opts, branch: "dev" });
+  assert.ok(existsSync(join(root, INSTALL_DIR, SOURCE_MARKER)));
+  assert.equal(readInstalled(root).branch, "dev");
+  assert.equal(readInstalled(root).commit, git(root, "rev-parse", "HEAD"));
+});
+
+test("tool detection: cargo, and on Windows the C++ tools", () => {
+  assert.deepEqual(missingTools(() => "ok", { windows: true, env: {} }), []);
+  assert.deepEqual(missingTools(() => null, { windows: true, env: {} }), ["Rust", "Microsoft C++ build tools"]);
+  assert.deepEqual(missingTools(() => null, { windows: false }), ["Rust"]);
 });

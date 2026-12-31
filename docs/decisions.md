@@ -551,3 +551,10 @@ It is set in code, not in `antigravity.json`, so installs that already copied th
 it too. `agy` run by hand, and the Log in terminal, still update. A third-party report
 (stablyai/orca pull request 30387) says `agy` 1.4.2 on Windows 11 honors only `true`;
 older versions may ignore it.
+
+## 2026-12-31: Build tools are checked before a folder switches to a source branch
+
+Only `main` has a ready-made download; `dev` and task branches are built on the user's PC.
+On a PC without Rust the updater used to check out the branch, fail the build and then list
+that branch as installed while the old program kept running. It now checks the tools before
+changing anything, and reads what is installed from markers next to the program in `bin\`.

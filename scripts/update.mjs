@@ -8,13 +8,17 @@
 //
 // Usage: node scripts/update.mjs <branch> | --choose   [--no-pause]
 //
+// A branch other than main needs the build tools (Rust, C++ build tools). They are checked
+// before anything in the folder changes.
+//
 // Everything printed here also goes to update.log; the build output goes to build.log.
 // Start.cmd runs bin\<exe>: the downloaded release on main, a copy of the last build elsewhere.
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULT_REPO = "https://github.com/kte-source/AI-Limits-Desktop-Counter.git";
@@ -27,6 +31,9 @@ export const INSTALL_DIR = "bin";
 /** Written by get-release.ps1 next to a downloaded release: its tag. */
 export const RELEASE_MARKER = "release.txt";
 
+/** Written next to the installed source build: "<branch> <commit>". */
+export const SOURCE_MARKER = "built.txt";
+
 /** main runs the GitHub release; every other branch is built from source. */
 export function usesRelease(branch) {
   return branch === "main";
@@ -34,6 +41,45 @@ export function usesRelease(branch) {
 
 /** A failure with a short, user-facing reason. Details are already in the log. */
 export class UpdateError extends Error {}
+
+/** The branch needs tools this PC does not have. Thrown before the folder changes. */
+export class MissingToolsError extends UpdateError {}
+
+/** Build tools that are missing for a build from source. Node.js is running this script. */
+export function missingTools(run, { windows = isWindows, env = process.env } = {}) {
+  const missing = [];
+  if (run("cargo", ["--version"], { allowFail: true }) === null) missing.push("Rust");
+  if (windows) {
+    const vswhere = join(env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Microsoft Visual Studio", "Installer", "vswhere.exe");
+    const found = run(
+      vswhere,
+      ["-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+      { allowFail: true },
+    );
+    if (!found) missing.push("Microsoft C++ build tools");
+  }
+  return missing;
+}
+
+/**
+ * What the widget in bin\ really is, which can differ from the code checked out in the folder
+ * (a failed build leaves the old program). `null` when nothing is installed or it is unknown.
+ */
+export function readInstalled(root) {
+  const bin = join(root, INSTALL_DIR);
+  if (!existsSync(join(bin, EXE_NAME))) return null;
+  const read = (name) => {
+    try {
+      return readFileSync(join(bin, name), "utf8").trim();
+    } catch {
+      return "";
+    }
+  };
+  const tag = read(RELEASE_MARKER);
+  if (tag) return { branch: "main", commit: null, label: tag };
+  const [branch, commit] = read(SOURCE_MARKER).split(/\s+/);
+  return branch && commit ? { branch, commit, label: `${branch} (${commit.slice(0, 7)})` } : null;
+}
 
 /** The label the owner knows from AgenticOS: build-… on main, dev-… on dev, the branch name elsewhere. */
 export function buildLabel(branch, build) {
@@ -178,6 +224,7 @@ export async function update({
   fetchRelease,
   widget,
   repoUrl,
+  checkTools,
 } = {}) {
   const git = (...args) => run("git", args, { cwd: root });
   const exe = join(root, "target", "release", EXE_NAME);
@@ -201,6 +248,7 @@ export async function update({
     if (code !== 0) throw new UpdateError(`Downloading the release failed. Details: ${log.file}`);
   };
   widget ??= windowsWidget([installed, exe], run);
+  checkTools ??= () => missingTools(run);
 
   // 1. Git and the repository address.
   if (run("git", ["--version"], { cwd: root, allowFail: true }) === null) {
@@ -239,7 +287,11 @@ export async function update({
     const choices = branchChoices(heads, hidden);
     const current = isClone ? run("git", ["branch", "--show-current"], { cwd: root, allowFail: true }) : null;
     if (hidden.size) log.say(`${hidden.size} branch${hidden.size === 1 ? " is" : "es are"} already merged into main or dev and not listed.`);
-    branch = await choose(choices, current);
+    const missing = checkTools();
+    log.say("main is downloaded ready-made. Any other branch (dev too) is built on this PC,");
+    log.say("which needs Rust and the Microsoft C++ build tools.");
+    log.say(missing.length ? `Missing on this PC: ${missing.join(", ")}.` : "This PC has them.");
+    branch = await choose(choices, readInstalled(root)?.branch ?? null, current);
     if (!branch) {
       log.say("Nothing changed.");
       return { changed: false, cancelled: true };
@@ -257,9 +309,26 @@ export async function update({
   const built = existsSync(marker) ? readFileSync(marker, "utf8").trim() : null;
 
   const release = usesRelease(branch);
-  if (!release && current === target && currentBranch === branch && built === target && existsSync(installed)) {
+  const before = readInstalled(root);
+  const stillInstalled = before
+    ? `The widget in this folder is still the old one: ${before.label}.`
+    : existsSync(installed)
+      ? "The widget in this folder was not replaced."
+      : "No widget is installed in this folder.";
+  const upToDate = built === target && existsSync(installed) && (!before || before.commit === target);
+  if (!release && current === target && currentBranch === branch && upToDate) {
     log.say(`Already at ${fromLabel} (${target.slice(0, 7)}). Nothing to do.`);
     return { changed: false, from: fromLabel, to: fromLabel };
+  }
+
+  // A source build needs tools: check before touching the folder.
+  if (!release) {
+    const missing = checkTools();
+    if (missing.length) {
+      throw new MissingToolsError(
+        `${branch} is built on this PC, and it is missing: ${missing.join(", ")}. Nothing was changed. ${stillInstalled}`,
+      );
+    }
   }
 
   // 5. Local edits to tracked files are put aside, not lost.
@@ -295,7 +364,15 @@ export async function update({
   }
 
   // 7b. Any other branch: build. The widget is closed first because Windows locks a running executable.
-  if (!existsSync(join(root, "node_modules")) || fileHash(join(root, "package-lock.json")) !== lockBefore) await install();
+  const failed = (err) =>
+    new UpdateError(`${err.message || err}\n${toLabel} was NOT installed. ${stillInstalled}`, { cause: err });
+  if (!existsSync(join(root, "node_modules")) || fileHash(join(root, "package-lock.json")) !== lockBefore) {
+    try {
+      await install();
+    } catch (err) {
+      throw failed(err);
+    }
+  }
   const wasRunning = widget.stop();
   if (wasRunning) log.say("Closed the running widget for the build.");
   try {
@@ -305,6 +382,9 @@ export async function update({
     mkdirSync(dirname(installed), { recursive: true });
     copyFileSync(exe, installed);
     rmSync(join(dirname(installed), RELEASE_MARKER), { force: true });
+    writeFileSync(join(dirname(installed), SOURCE_MARKER), `${branch} ${target}\n`);
+  } catch (err) {
+    throw failed(err);
   } finally {
     // Also after a failed build: the previous executable, if any, is still usable.
     if (wasRunning && widget.start()) log.say("Started the widget again.");
@@ -365,13 +445,28 @@ function waitForAnyKey(message) {
   });
 }
 
-async function chooseInConsole(branches, current) {
+async function chooseInConsole(branches, installed, checkedOut) {
   console.log("\nWhich branch should this folder run?\n");
-  branches.forEach((b, i) => console.log(`  ${i + 1}  ${b}${b === current ? "   (installed now)" : ""}`));
+  const note = (b) =>
+    b === installed ? "   (installed now)" : b === checkedOut ? "   (code is in the folder, but not installed)" : "";
+  branches.forEach((b, i) => console.log(`  ${i + 1}  ${b}${note(b)}`));
   console.log("");
   const answer = await ask("Type a number and press Enter (empty = cancel): ");
   const n = Number(answer);
   return answer && Number.isInteger(n) && n >= 1 && n <= branches.length ? branches[n - 1] : null;
+}
+
+/** Lets Setup.cmd install the missing tools. It asks before installing anything. */
+async function offerTools(root, log) {
+  if (!isWindows || !process.stdin.isTTY) return;
+  log.say("");
+  const answer = await ask("Set up the build tools now? Setup asks before installing anything. [y/N] ");
+  if (!/^y/i.test(answer)) {
+    log.say("Nothing installed. For the released build, run Update-Stable.cmd.");
+    return;
+  }
+  spawnSync("cmd", ["/c", "Setup.cmd", "tools"], { cwd: root, stdio: "inherit" });
+  log.say("When the tools are installed, close this window and run the update again.");
 }
 
 async function main(argv) {
@@ -379,6 +474,9 @@ async function main(argv) {
   const pause = !argv.includes("--no-pause");
   const arg = argv.find((a) => !a.startsWith("--no-"));
   const log = createLog(join(root, "update.log"));
+  // Rust installed a moment ago may not be on PATH of this window yet.
+  const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") || "PATH";
+  process.env[pathKey] = `${join(homedir(), ".cargo", "bin")}${delimiter}${process.env[pathKey] || ""}`;
   let code = 0;
   try {
     if (!arg) throw new UpdateError("Usage: node scripts/update.mjs <branch> | --choose");
@@ -392,6 +490,7 @@ async function main(argv) {
     log.say(`Update failed: ${err instanceof UpdateError ? err.message : err.message || err}`);
     log.say(`Full log: ${log.file}`);
     if (!(err instanceof UpdateError)) console.error(err);
+    if (err instanceof MissingToolsError) await offerTools(root, log);
   }
   if (pause) await waitForAnyKey("\nPress any key to close.");
   return code;

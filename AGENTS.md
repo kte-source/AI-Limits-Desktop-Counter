@@ -131,6 +131,14 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261231.1` (released to `main` at the owner's request, via `dev-261231.2`),
+  `claude/build-tools-check`: **testing `dev` or a task branch says it
+  needs build tools**. The update scripts and the Update button of a source build check for
+  Rust and the C++ build tools before touching the folder, offer `Setup.cmd tools`, say
+  which widget stays installed when something fails, and "(installed now)" names the build
+  in `bin\` (`release.txt` or the new `built.txt`), not the checked-out code. Checked here:
+  `npm run test:scripts`. **Untested on Windows:** every `.cmd` change, the `vswhere` check,
+  the install offer. The check works only in folders whose scripts include it.
 - `build-261231.1` (released to `main` at the owner's request, via `dev-261231.1`),
   `claude/agy-updater-flash`: **no updater window from `agy`
   reads**. The Antigravity reader sets `AGY_CLI_DISABLE_AUTO_UPDATE=true` for its own
