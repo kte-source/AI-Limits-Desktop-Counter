@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { BranchBadge } from "./BranchBadge";
 import { UpdateButton } from "./UpdateButton";
 import type { Strings } from "../locale/en";
 import { formatMoney, groupInitials, groupWindows, isLow, issueText, leftPercent, moneyLeft, resetMs, resetSoon, resetsIn, shortDuration } from "../format";
@@ -109,6 +110,7 @@ export function Bar({ model, snapshot, strings, preview }: Props) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
+        <BranchBadge snapshot={snapshot} strings={strings} className="bar-branch" />
         <div
           ref={line}
           className="bar-line"

@@ -291,6 +291,31 @@ html[data-view="settings"] {
 [data-motion="calm"] .update-button { animation-duration: 5s; }
 [data-motion="off"] .update-button { animation: none; box-shadow: 0 0 6px 0 rgba(var(--accent-rgb), 0.35); }
 
+/* Test-build badge: shown on dev and test branches, never on main. */
+.branch-tag {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: var(--r-s);
+  border: 1px solid var(--line-strong);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: rgb(var(--accent-rgb));
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.branch-tag[data-kind="branch"] {
+  border-color: rgba(var(--accent-3-rgb), 0.45);
+  background: rgba(var(--accent-3-rgb), 0.14);
+  color: rgb(var(--accent-3-rgb));
+}
+
 .tip { position: relative; }
 .tip:hover::after {
   content: attr(data-tip);

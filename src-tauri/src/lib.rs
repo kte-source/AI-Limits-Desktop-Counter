@@ -12,7 +12,7 @@ use std::time::Duration;
 use ai_limits_core::CREATE_NEW_CONSOLE;
 use ai_limits_core::{
     after_failure, after_success, assemble, choose_instance, copy_missing, dir_stamp,
-    bar_rect, dock_position, fit_height as fit_height_rect, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
+    bar_rect, build_info, dock_position, fit_height as fit_height_rect, due, embedded_demo, embedded_version_label, export_embedded, load_cache,
     load_config, locate_program, merge_reading, build_command, probe, terminal_line, read_limits, read_provider_in,
     read_version_label, redact, refresh_provider as bridge_refresh, save_cache,
     save_settings as write_settings, slot_at_start, startup_command, user_config_dir, is_id, AppConfig,
@@ -299,6 +299,7 @@ impl Host {
         );
         snapshot.notices.extend(model.extra_notices.iter().cloned());
         snapshot.update = lock(&self.update).info.clone();
+        snapshot.build = build_info(&build_channel(), &model.version);
         snapshot
     }
 

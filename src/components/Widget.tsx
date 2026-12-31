@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { BranchBadge } from "./BranchBadge";
 import { UpdateButton } from "./UpdateButton";
 import type { Strings } from "../locale/en";
 import { formatClock } from "../format";
@@ -210,6 +211,11 @@ export function Widget({ model, strings, preview }: Props) {
               />
             ))}
           </div>
+          {snapshot.build?.testLabel ? (
+            <div className="widget-branch">
+              <BranchBadge snapshot={snapshot} strings={strings} />
+            </div>
+          ) : null}
         </div>
       </section>
     </div>
