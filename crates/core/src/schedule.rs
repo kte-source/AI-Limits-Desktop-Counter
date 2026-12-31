@@ -53,7 +53,9 @@ pub fn after_success(
     }
 }
 
-/// `retryable` is false for "no subscription": those are not retried.
+/// `retries_minutes` count from the first failure in a row, so each wait is the step from the
+/// previous entry. `now` is when the read ended. `retryable` is false for "no subscription":
+/// those are not retried.
 pub fn after_failure(
     now: DateTime<Utc>,
     slot: &Slot,
@@ -71,8 +73,10 @@ pub fn after_failure(
         };
     }
     let attempts = slot.attempts.saturating_add(1);
-    let next_at = if let Some(minutes) = retries_minutes.get(attempts as usize - 1) {
-        Some(slot.started_at + TimeDelta::minutes(i64::from(*minutes)))
+    let index = attempts as usize - 1;
+    let next_at = if let Some(minutes) = retries_minutes.get(index) {
+        let before = index.checked_sub(1).map_or(0, |previous| retries_minutes[previous]);
+        Some(now + TimeDelta::minutes(i64::from(minutes.saturating_sub(before).max(1))))
     } else if enabled {
         Some(now + TimeDelta::minutes(i64::from(interval_minutes.max(1))))
     } else {
@@ -111,6 +115,18 @@ mod tests {
         assert_eq!(twice.next_at, Some(at(10, 3)));
         let later = after_failure(at(10, 3), &twice, true, &[1, 3], true, 15);
         assert_eq!(later.next_at, Some(at(10, 18)));
+    }
+
+    #[test]
+    fn a_failure_hours_after_the_start_waits_before_each_retry() {
+        let start = slot_at_start(at(10, 0), true, true, 15);
+        let good = after_success(at(10, 0), &start, true, 15);
+        let once = after_failure(at(14, 0), &good, true, &[1, 3], true, 15);
+        assert_eq!(once.next_at, Some(at(14, 1)));
+        let twice = after_failure(at(14, 1), &once, true, &[1, 3], true, 15);
+        assert_eq!(twice.next_at, Some(at(14, 3)));
+        let later = after_failure(at(14, 3), &twice, true, &[1, 3], true, 15);
+        assert_eq!(later.next_at, Some(at(14, 18)));
     }
 
     #[test]

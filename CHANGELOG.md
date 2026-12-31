@@ -4,6 +4,14 @@ History of builds, newest on top. Read it only when you need to know what change
 the current state is in `AGENTS.md`, decisions are in `docs/decisions.md`. Add one entry per
 merged task. "Untested" notes say what was true when the build was made.
 
+- `build-261231.4` (released to `main` at the owner's request, via `dev-261231.6`),
+  `claude/limits-read-fixes`: **three limit read fixes**. A helper process a CLI leaves
+  behind no longer holds the read (and every later one) by keeping stdout or stderr open; a
+  process that closes its output but keeps running now times out; retries after a failure wait
+  1 and then 2 more minutes also hours after the first read (they came at once, because they
+  were counted from the first read stored in `cache.json`); output over 64 KB is cut between
+  characters instead of crashing the read thread. Checked here: `cargo test --workspace` with
+  new tests, Windows CI (a helper that keeps stderr open). **Untested on Windows:** live CLIs.
 - `build-261231.3` (released to `main` at the owner's request, via `dev-261231.5`),
   `claude/setup-prompt-input`: **Setup's Y/N answers work when the update
   starts it**. The owner's Y did nothing: Node's console read was still open while Setup asked.

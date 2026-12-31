@@ -23,7 +23,10 @@ Common rules for every reader:
   (`not installed`, `not logged in`, `no subscription`, `timeout`, `exit 1: <first stderr
   line>`), and write the full stdout/stderr to the log.
 - The first read after app start can fail because the network or the CLI is not ready:
-  retry after 1 and 3 minutes, then follow the normal interval.
+  retry after 1 and 3 minutes, then follow the normal interval. The same retries follow any
+  later failure; the minutes count from the first failure in a row.
+- The read ends when the CLI exits. A helper it started may keep stdout or stderr open for
+  much longer: wait at most half a second for the rest of the output.
 
 Normalized result (what every reader, built-in or configured, returns):
 
