@@ -131,6 +131,12 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261231.1` (released to `main` at the owner's request, via `dev-261231.1`),
+  `claude/agy-updater-flash`: **no updater window from `agy`
+  reads**. The Antigravity reader sets `AGY_CLI_DISABLE_AUTO_UPDATE=true` for its own
+  process only; Help and README say so. Checked here: `cargo test --workspace`, typecheck,
+  build, Help screenshot. **Untested on Windows:** that the owner's flash is gone with
+  Windows Terminal as the default terminal.
 - `dev-261231.0` (merged into `dev` at the owner's request), `task/readme-screenshots`:
   **README screenshots of the real widget**. Three images in
   `docs/screenshots/` (strip above the taskbar, bar on the taskbar, floating compact) replace
@@ -340,6 +346,6 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 - **Antigravity login folder:** `agy` documents no variable for its login folder, so it
   has no Login folder field. Add `setup.loginFolder` to `antigravity.json` when Google
   documents one.
-- **Console flash from `agy`'s updater:** documented in Settings → Help and README (default
-  terminal = Windows Console Host). A code fix (run `agy` without its updater) only if the
-  owner asks.
+- **Console flash from `agy`'s updater, live check:** `claude/agy-updater-flash` turns the
+  updater off for the widget's reads. The owner tests it on the laptop with Windows Terminal
+  as the default terminal for at least 30 minutes before a merge.

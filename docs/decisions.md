@@ -540,3 +540,14 @@ whenever the UI changes. The README says that these surroundings are illustrativ
 shows README images about 840 px wide, so the bar scenes are at most 940 px wide and leave
 out one demo provider (Google, the widest); at the full width of four providers the numbers
 were too small to read.
+
+## 2026-12-31: The widget's `agy` reads turn its updater off
+
+`agy` starts `agy.exe --bg-updater` about every 15 minutes. With Windows Terminal as the
+default terminal app, the updater's console escapes the hidden desktop and flashes. The
+owner does not want users to change Windows settings, so the Antigravity reader sets
+`AGY_CLI_DISABLE_AUTO_UPDATE=true` (this replaces the 2026-12-19 help note only answer).
+It is set in code, not in `antigravity.json`, so installs that already copied that file get
+it too. `agy` run by hand, and the Log in terminal, still update. A third-party report
+(stablyai/orca pull request 30387) says `agy` 1.4.2 on Windows 11 honors only `true`;
+older versions may ignore it.

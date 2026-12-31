@@ -144,6 +144,7 @@ pub fn read_provider(provider: &ProviderConfig, now: DateTime<Utc>) -> ReadRepor
                 .collect()
         })
         .unwrap_or_default();
+    add_builtin_env(&provider.reader, &mut env);
     if let Some(path) = child_path() {
         if !env.iter().any(|(key, _)| key.eq_ignore_ascii_case("PATH")) {
             env.push(("PATH".into(), path));
@@ -339,6 +340,21 @@ fn builtin_paths(reader: &str) -> &'static [&'static str] {
     }
 }
 
+/// Variables a built-in reader sets for its own reads; the provider's `env` wins.
+/// `agy` starts its updater in a new console that flashes on screen, so its reads turn
+/// the updater off (only the value "true" does). `agy` run by hand still updates.
+fn add_builtin_env(reader: &str, env: &mut Vec<(String, String)>) {
+    let builtin: &[(&str, &str)] = match reader {
+        "builtin:antigravity" => &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")],
+        _ => &[],
+    };
+    for (name, value) in builtin {
+        if !env.iter().any(|(key, _)| key.eq_ignore_ascii_case(name)) {
+            env.push(((*name).to_string(), (*value).to_string()));
+        }
+    }
+}
+
 fn builtin_args(reader: &str) -> Option<Vec<String>> {
     let args: &[&str] = match reader {
         "builtin:claude-code" => &[
@@ -390,6 +406,27 @@ mod tests {
         let bad = std::collections::BTreeMap::from([("codex".to_string(), "relative\\x".to_string())]);
         let issue = read_provider_in(codex, &bad, Utc::now()).snapshot.issue.unwrap();
         assert!(issue.detail.unwrap().contains("not a full path"));
+    }
+
+    #[test]
+    fn only_antigravity_reads_turn_the_updater_off() {
+        let mut env = Vec::new();
+        add_builtin_env("builtin:antigravity", &mut env);
+        assert_eq!(
+            env,
+            vec![("AGY_CLI_DISABLE_AUTO_UPDATE".to_string(), "true".to_string())]
+        );
+
+        let own = ("agy_cli_disable_auto_update".to_string(), "false".to_string());
+        let mut env = vec![own.clone()];
+        add_builtin_env("builtin:antigravity", &mut env);
+        assert_eq!(env, vec![own], "the provider's env wins");
+
+        for reader in ["builtin:claude-code", "builtin:codex", "builtin:grok", "command"] {
+            let mut env = Vec::new();
+            add_builtin_env(reader, &mut env);
+            assert!(env.is_empty(), "{reader}");
+        }
     }
 
     #[test]
