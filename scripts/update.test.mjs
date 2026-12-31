@@ -1,16 +1,18 @@
 // Tests for scripts/update.mjs against real git repositories in a temp folder.
 // Run: npm run test:scripts
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   BUILT_MARKER,
   EXE_NAME,
   INSTALL_DIR,
   MissingToolsError,
+  NEEDS_TOOLS,
   RELEASE_MARKER,
   SOURCE_MARKER,
   UpdateError,
@@ -298,4 +300,31 @@ test("tool detection: cargo, and on Windows the C++ tools", () => {
   assert.deepEqual(missingTools(() => "ok", { windows: true, env: {} }), []);
   assert.deepEqual(missingTools(() => null, { windows: true, env: {} }), ["Rust", "Microsoft C++ build tools"]);
   assert.deepEqual(missingTools(() => null, { windows: false }), ["Rust"]);
+});
+
+// Cargo cannot be hidden on a Windows runner; the .cmd side is covered by the test below.
+test("with --setup-offer a missing tool ends the script at once, without a prompt", { skip: process.platform === "win32" }, () => {
+  const root = join(tmp, "exit-code");
+  git(tmp, "clone", "-q", "-b", "main", remote, root);
+  mkdirSync(join(root, "scripts"));
+  copyFileSync(fileURLToPath(new URL("./update.mjs", import.meta.url)), join(root, "scripts", "update.mjs"));
+  // A PATH with git only, and a home without .cargo.
+  const bin = join(tmp, "git-only");
+  mkdirSync(bin);
+  symlinkSync(execFileSync("which", ["git"], { encoding: "utf8" }).trim(), join(bin, "git"));
+  const script = join(root, "scripts", "update.mjs");
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { env: { PATH: bin, HOME: tmp }, encoding: "utf8" });
+
+  const offered = run("dev", "--setup-offer");
+  assert.equal(offered.status, NEEDS_TOOLS, offered.stdout);
+  assert.doesNotMatch(offered.stdout, /\[y\/N\]|Press any key/);
+  assert.equal(run("dev").status, 1);
+});
+
+test("the update .cmd files start Setup after Node has exited", () => {
+  for (const name of ["Update-Dev.cmd", "Update-Test-Branch.cmd"]) {
+    const text = readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+    const line = text.split(/\r?\n/).find((l) => l.startsWith("node "));
+    assert.ok(line.includes(`--setup-offer & (if errorlevel ${NEEDS_TOOLS} if not errorlevel ${NEEDS_TOOLS + 1} call "%~dp0Setup.cmd" tools) & exit /b`), name);
+  }
 });

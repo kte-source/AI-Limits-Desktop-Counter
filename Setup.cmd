@@ -78,12 +78,16 @@ if defined HAVE_MSVC goto :msvc_ok
 echo [missing] The Microsoft C++ build tools are required to build the widget.
 if not "%HAVE_WINGET%"=="0" goto :msvc_manual
 choice /c YN /m "Install the C++ build tools with winget - a few GB, takes a while"
-if errorlevel 2 exit /b 1
+if errorlevel 2 goto :declined
 winget install -e --id Microsoft.VisualStudio.2022.BuildTools --accept-source-agreements --accept-package-agreements --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 echo.
-echo Done. Close this window and run this file again.
+echo Done. Close this window and run this file (or the update) again.
 pause
 exit /b 0
+:declined
+echo Nothing installed. For the released build, run Update-Stable.cmd.
+pause
+exit /b 1
 :msvc_manual
 echo Install "Build Tools for Visual Studio" with the "Desktop development with C++"
 echo workload, then run this file again.
@@ -175,7 +179,7 @@ choice /c YN /m "Install %~2 with winget"
 if errorlevel 2 goto :offer_end
 winget install -e --id %1 --accept-source-agreements --accept-package-agreements
 echo.
-echo Done. Close this window and run this file again.
+echo Done. Close this window and run this file (or the update) again.
 goto :offer_end
 :offer_manual
 echo winget was not found. Install %~2 manually, then run this file again.

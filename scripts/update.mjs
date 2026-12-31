@@ -6,10 +6,12 @@
 // button. Works in a git clone and in a folder unpacked from a ZIP (it turns the folder
 // into a clone on the first run).
 //
-// Usage: node scripts/update.mjs <branch> | --choose   [--no-pause]
+// Usage: node scripts/update.mjs <branch> | --choose   [--no-pause] [--setup-offer]
 //
 // A branch other than main needs the build tools (Rust, C++ build tools). They are checked
-// before anything in the folder changes.
+// before anything in the folder changes. With --setup-offer (the .cmd files) a missing tool
+// ends the script with NEEDS_TOOLS and the .cmd file starts "Setup.cmd tools": Setup asks
+// its questions only after Node has exited, otherwise Node's console read takes the keys.
 //
 // Everything printed here also goes to update.log; the build output goes to build.log.
 // Start.cmd runs bin\<exe>: the downloaded release on main, a copy of the last build elsewhere.
@@ -44,6 +46,9 @@ export class UpdateError extends Error {}
 
 /** The branch needs tools this PC does not have. Thrown before the folder changes. */
 export class MissingToolsError extends UpdateError {}
+
+/** Exit code that tells Update-Dev.cmd and Update-Test-Branch.cmd to run "Setup.cmd tools". */
+export const NEEDS_TOOLS = 10;
 
 /** Build tools that are missing for a build from source. Node.js is running this script. */
 export function missingTools(run, { windows = isWindows, env = process.env } = {}) {
@@ -456,23 +461,11 @@ async function chooseInConsole(branches, installed, checkedOut) {
   return answer && Number.isInteger(n) && n >= 1 && n <= branches.length ? branches[n - 1] : null;
 }
 
-/** Lets Setup.cmd install the missing tools. It asks before installing anything. */
-async function offerTools(root, log) {
-  if (!isWindows || !process.stdin.isTTY) return;
-  log.say("");
-  const answer = await ask("Set up the build tools now? Setup asks before installing anything. [y/N] ");
-  if (!/^y/i.test(answer)) {
-    log.say("Nothing installed. For the released build, run Update-Stable.cmd.");
-    return;
-  }
-  spawnSync("cmd", ["/c", "Setup.cmd", "tools"], { cwd: root, stdio: "inherit" });
-  log.say("When the tools are installed, close this window and run the update again.");
-}
-
 async function main(argv) {
   const root = dirname(dirname(fileURLToPath(import.meta.url)));
   const pause = !argv.includes("--no-pause");
-  const arg = argv.find((a) => !a.startsWith("--no-"));
+  const setupOffer = argv.includes("--setup-offer");
+  const arg = argv.find((a) => a !== "--no-pause" && a !== "--setup-offer");
   const log = createLog(join(root, "update.log"));
   // Rust installed a moment ago may not be on PATH of this window yet.
   const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") || "PATH";
@@ -490,7 +483,16 @@ async function main(argv) {
     log.say(`Update failed: ${err instanceof UpdateError ? err.message : err.message || err}`);
     log.say(`Full log: ${log.file}`);
     if (!(err instanceof UpdateError)) console.error(err);
-    if (err instanceof MissingToolsError) await offerTools(root, log);
+    if (err instanceof MissingToolsError) {
+      log.say("");
+      if (setupOffer) {
+        log.say("Starting the setup of the build tools. It asks before installing anything.");
+        log.say("When the tools are installed, run the update again.");
+        // No key press here: a console read left open would take the keys meant for Setup.
+        return NEEDS_TOOLS;
+      }
+      log.say("To set up the build tools, double-click Update-Dev.cmd in this folder.");
+    }
   }
   if (pause) await waitForAnyKey("\nPress any key to close.");
   return code;
