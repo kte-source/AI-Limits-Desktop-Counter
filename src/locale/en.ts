@@ -165,7 +165,7 @@ export const en = {
     "The widget places itself again when monitors go away and come back. If it is still not visible, open the tray menu and choose Bring back widget. If the app stops reacting, it restarts itself after about a minute and log.txt says what it was doing.",
   helpConsoleFlashTitle: "A console window flashes now and then",
   helpConsoleFlash:
-    "Antigravity's agy starts its own updater (agy.exe --bg-updater) about every 15 minutes, also during the widget's read. When Windows Terminal is the default terminal app, that window opens outside the widget's hidden desktop and flashes. Fix: in Windows Terminal open Settings › Startup › Default terminal application and choose Windows Console Host.",
+    "Antigravity's agy starts its own updater (agy.exe --bg-updater), and its window could flash during the widget's read. The widget turns the updater off for its own reads; agy still updates when you run it yourself. If a window still flashes (an agy version may ignore the setting), open Windows Terminal › Settings › Startup › Default terminal application and choose Windows Console Host.",
 };
 
 export type Strings = typeof en;

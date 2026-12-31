@@ -4,6 +4,7 @@ rem On main (or a folder unpacked from a ZIP of main) it downloads the released 
 rem build from GitHub into bin\: no build tools needed. On any other branch (dev, a task
 rem branch) it installs what is missing (Node.js, Rust, C++ build tools) and builds the app
 rem from source; "Setup.cmd build" does that on main too. Afterwards start it with Start.cmd.
+rem "Setup.cmd tools" only checks and offers to install the build tools.
 rem Everything shown here is also written to setup.log next to this file.
 chcp 65001 >nul
 setlocal
@@ -21,6 +22,7 @@ echo Setup started %DATE% %TIME%> "%LOG%"
 rem Which way: download the release (main) or build from source (any other branch).
 set "MODE=release"
 set "BRANCH="
+if /i "%~1"=="tools" goto :mode_tools
 if /i "%~1"=="build" goto :mode_source
 if not exist "%~dp0.git" goto :mode_known
 where git >nul 2>nul
@@ -30,10 +32,14 @@ if not defined BRANCH goto :mode_known
 if /i "%BRANCH%"=="main" goto :mode_known
 :mode_source
 set "MODE=source"
+goto :mode_known
+:mode_tools
+set "MODE=tools"
 :mode_known
 echo Mode: %MODE% %BRANCH%>> "%LOG%"
 if "%MODE%"=="release" goto :release
-echo This folder runs the branch %BRANCH%: the widget is built from source.
+if "%MODE%"=="tools" echo Checking the tools needed to build a branch on this PC.
+if "%MODE%"=="source" echo This folder runs the branch %BRANCH%: the widget is built from source.
 echo.
 
 rem Rust installed in an earlier run may not be on PATH of this window yet.
@@ -85,6 +91,12 @@ pause
 exit /b 1
 :msvc_ok
 echo [ok] C++ build tools
+if not "%MODE%"=="tools" goto :install
+echo.
+echo All build tools are installed. You can test dev and task branches now.
+pause
+exit /b 0
+:install
 
 echo.
 echo Step 1/2: downloading dependencies. This takes a minute or two.
@@ -102,13 +114,28 @@ if errorlevel 1 goto :build_failed
 rem Start.cmd and the in-app Update button use bin\; a release marker there would be stale.
 if not exist "%~dp0bin" mkdir "%~dp0bin"
 copy /y "%~dp0target\release\ai-limits-desktop-counter.exe" "%~dp0bin\ai-limits-desktop-counter.exe" >nul
-if errorlevel 1 echo [!] Could not copy the build to bin\. Close the widget and run this file again.
+if errorlevel 1 goto :copy_failed
 if exist "%~dp0bin\release.txt" del "%~dp0bin\release.txt"
+rem The update menu reads built.txt to say which build is installed.
+if exist "%~dp0bin\built.txt" del "%~dp0bin\built.txt"
+set "BRANCH="
+set "COMMIT="
+if not exist "%~dp0.git" goto :built_known
+for /f "delims=" %%b in ('git branch --show-current 2^>nul') do set "BRANCH=%%b"
+for /f "delims=" %%c in ('git rev-parse HEAD 2^>nul') do set "COMMIT=%%c"
+if defined BRANCH if defined COMMIT >"%~dp0bin\built.txt" echo %BRANCH% %COMMIT%
+:built_known
 
 echo.
 echo Setup finished. Start the widget with Start.cmd.
 pause
 exit /b 0
+
+:copy_failed
+echo [!] The build was NOT installed: it could not be copied to bin\, so the old widget
+echo is still there. Close the widget and run this file again.
+pause
+exit /b 1
 
 :release
 echo This folder runs the released build (main): downloading it from GitHub.
@@ -132,6 +159,7 @@ exit /b 1
 set "LOG=%BUILD_LOG%"
 :failed
 echo.
+if exist "%~dp0bin\ai-limits-desktop-counter.exe" echo The new version was NOT installed: bin\ still holds the old widget.
 echo Setup failed. The last lines of the log:
 echo ------------------------------------------------------------
 powershell -NoProfile -Command "Get-Content -Tail 25 -LiteralPath '%LOG%'"
