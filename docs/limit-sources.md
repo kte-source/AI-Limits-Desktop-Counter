@@ -98,6 +98,9 @@ credits object (balance, unlimited flag). Stage 2 must check it on real output.
 
 ## Antigravity
 
+The read sets `AGY_CLI_DISABLE_AUTO_UPDATE=true` (a provider's `env` entry of that name
+wins), so `agy` does not start its updater, whose console window flashed. Only `true` works.
+
 `agy --print /usage --output-format json`: no model turn. The JSON can be surrounded by
 banner lines; take the outermost `{…}` or the first line that parses. Confirmed on Windows
 (agy 1.5.12):

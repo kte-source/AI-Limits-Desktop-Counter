@@ -73,10 +73,10 @@ themselves.
   minute, and `log.txt` says what it was doing.
 
 - **A console window flashes now and then.** Antigravity's `agy` starts its own updater
-  (`agy.exe --bg-updater`) about every 15 minutes, also during the widget's read. When
-  Windows Terminal is the default terminal app, that window opens outside the widget's
-  hidden desktop and flashes. Fix: in Windows Terminal open Settings → Startup → Default
-  terminal application and choose **Windows Console Host**. Settings → Help says the same.
+  (`agy.exe --bg-updater`). The widget turns it off for its own reads, so `agy` updates
+  only when you run it yourself. If a window still flashes (an `agy` version may ignore the
+  setting): in Windows Terminal open Settings → Startup → Default terminal application and
+  choose **Windows Console Host**. Settings → Help says the same.
 
 ## Update (Windows)
 
