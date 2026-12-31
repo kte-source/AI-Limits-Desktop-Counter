@@ -32,5 +32,9 @@
   },
   "demo": false,
   "checkUpdates": true,
-  "loginFolders": {}
+  "loginFolders": {},
+  "startCounter": {
+    "enabled": false,
+    "providers": ["claude-code", "codex", "antigravity", "grok"]
+  }
 }

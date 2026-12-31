@@ -88,6 +88,7 @@ export function Settings({ model, strings }: Props) {
   if (!snapshot) return <p className="settings-page muted">{strings.loading}</p>;
 
   const settings = snapshot.settings;
+  const startCounter = settings.startCounter ?? { enabled: false, providers: [] };
   const update = (next: SettingsData) => model.updateSettings(next);
   const themes = snapshot.themes;
 
@@ -353,6 +354,54 @@ export function Settings({ model, strings }: Props) {
             />
           </label>
         ) : null}
+        <div className="start-counter" id="start-counter">
+          <Toggle
+            label={strings.startCounterEnabled}
+            checked={startCounter.enabled}
+            onChange={(enabled) =>
+              update({ ...settings, startCounter: { ...startCounter, enabled } })
+            }
+          />
+          <p className="help muted foot">{strings.startCounterHelp}</p>
+          <div className="start-counter-list" data-disabled={startCounter.enabled ? "false" : "true"}>
+            <p className="kicker">{strings.startCounterProviders}</p>
+            <div className="start-counter-grid">
+              {snapshot.catalog.map((provider) => {
+                const supported = provider.supportsStartCounter !== false;
+                const checked = supported && startCounter.providers.includes(provider.id);
+                return (
+                  <label
+                    key={provider.id}
+                    className="check start-counter-item"
+                    data-unsupported={supported ? "false" : "true"}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={!startCounter.enabled || !supported}
+                      aria-label={strings.startCounterProviderToggle(provider.name)}
+                      onChange={(event) => {
+                        const nextProviders = event.target.checked
+                          ? [...startCounter.providers.filter((id) => id !== provider.id), provider.id]
+                          : startCounter.providers.filter((id) => id !== provider.id);
+                        update({
+                          ...settings,
+                          startCounter: { ...startCounter, providers: nextProviders },
+                        });
+                      }}
+                    />
+                    <span>
+                      {provider.name}
+                      {!supported ? (
+                        <span className="muted foot"> · {strings.startCounterUnsupported}</span>
+                      ) : null}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </section>
 
       <section className="group">

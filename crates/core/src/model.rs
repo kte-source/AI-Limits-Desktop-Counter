@@ -121,6 +121,33 @@ pub struct BridgeSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StartCounterSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_start_counter_providers")]
+    pub providers: Vec<String>,
+}
+
+impl Default for StartCounterSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            providers: default_start_counter_providers(),
+        }
+    }
+}
+
+fn default_start_counter_providers() -> Vec<String> {
+    vec![
+        "claude-code".into(),
+        "codex".into(),
+        "antigravity".into(),
+        "grok".into(),
+    ]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
     pub window: WindowSettings,
     pub refresh: RefreshSettings,
@@ -139,6 +166,10 @@ pub struct Settings {
     /// the CLI's own default folder.
     #[serde(default)]
     pub login_folders: std::collections::BTreeMap<String, String>,
+    /// Opt-in: send a tiny message once when a provider's 5-hour window is idle (0% used,
+    /// no active countdown) to start its 5-hour reset timer.
+    #[serde(default)]
+    pub start_counter: StartCounterSettings,
 }
 
 impl Settings {
@@ -151,6 +182,7 @@ impl Settings {
             "window.taskbarDock" => self.window.taskbar_dock,
             "window.autoHeight" => self.window.auto_height,
             "refresh.enabled" => self.refresh.enabled,
+            "startCounter.enabled" => self.start_counter.enabled,
             "checkUpdates" => self.check_updates,
             "refresh.onStart" => self.refresh.on_start,
             "startWithWindows" => self.start_with_windows,
@@ -169,6 +201,7 @@ impl Settings {
             "window.taskbarDock" => self.window.taskbar_dock = value,
             "window.autoHeight" => self.window.auto_height = value,
             "refresh.enabled" => self.refresh.enabled = value,
+            "startCounter.enabled" => self.start_counter.enabled = value,
             "checkUpdates" => self.check_updates = value,
             "refresh.onStart" => self.refresh.on_start = value,
             "startWithWindows" => self.start_with_windows = value,
@@ -241,6 +274,11 @@ pub struct ProviderConfig {
     pub command: Option<CommandConfig>,
     #[serde(default = "default_timeout")]
     pub timeout_seconds: u64,
+    /// Arguments passed to `command.program` to send a tiny single-turn message when
+    /// auto-starting an idle 5-hour counter. `Some(vec![])` disables it for this provider;
+    /// `None` uses the built-in reader's default if one exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_counter_args: Option<Vec<String>>,
     #[serde(default)]
     pub links: serde_json::Map<String, serde_json::Value>,
     #[serde(default)]
@@ -435,6 +473,9 @@ pub struct CatalogEntry {
     pub setup: Option<ProviderSetup>,
     #[serde(default)]
     pub links: serde_json::Map<String, serde_json::Value>,
+    /// Whether this provider has a command to auto-start an idle 5-hour counter.
+    #[serde(default)]
+    pub supports_start_counter: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

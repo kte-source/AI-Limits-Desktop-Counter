@@ -137,7 +137,8 @@ This file is loaded in every session, so it holds only the current state and the
 
 ## Status (current state only: replace, do not append)
 
-- Latest release: `build-261231.4`: a CLI's leftover helper process no longer blocks limit
+- Latest release: `build-261231.5`: opt-in automatic start of idle 5-hour counters, with a hard
+  cap and failures kept on the row. `build-261231.4`: a CLI's leftover helper process no longer blocks limit
   reads, retries wait again, long output no longer crashes a read. `build-261231.3`: Setup's
   questions get the keyboard when an update starts it. `build-261231.2` added the test-build badge on `dev` and branch builds and moved the
   history to `CHANGELOG.md`. `build-261231.1` turned `agy`'s updater off for the
@@ -148,10 +149,14 @@ This file is loaded in every session, so it holds only the current state and the
 - **Not yet seen working on Windows** (older items are in `docs/windows-checklist.md`): no
   `agy` updater window, the build tools check and `Setup.cmd tools`, the test-build badge,
   the strip after the screens wake, theme switching and opacity, Check for updates, a login
-  into a custom folder, display sleep recovery and Bring back widget.
+  into a custom folder, display sleep recovery, Bring back widget, and opt-in auto-start of
+  idle 5-hour counters on live CLIs.
 
 ## Open issues
 
+- **5h counter auto-start, live check:** no message was sent to a real CLI yet. Check on
+  Windows, per provider, that the countdown starts after the "hi", and what Codex and `agy`
+  report as the reset time of a window that has not started. `log.txt` has the full output.
 - **Widget lost after display sleep, root cause:** the owner saw the strip vanish, its
   space stay reserved and the tray menu do nothing while reads went on (event loop
   stopped). The 2026-12-19 fix recovers and restarts, but the cause is unknown: when it

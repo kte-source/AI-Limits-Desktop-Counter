@@ -26,6 +26,11 @@
       "required": ["program"]
     },
     "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 300 },
+    "startCounterArgs": {
+      "type": "array",
+      "description": "Arguments passed to command.program to send a tiny single-turn message when auto-starting an idle 5-hour counter. An empty list disables it for this provider.",
+      "items": { "type": "string" }
+    },
     "links": { "type": "object", "additionalProperties": { "type": "string" } },
     "map": { "type": "object" },
     "setup": {

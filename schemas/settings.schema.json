@@ -72,6 +72,18 @@
       "type": "object",
       "description": "Login folder per provider id; empty or missing keeps the CLI's default folder.",
       "additionalProperties": { "type": "string" }
+    },
+    "startCounter": {
+      "type": "object",
+      "description": "Opt-in: send a tiny message once when a provider's 5-hour window is idle (0% used, no active countdown) to start its 5-hour reset timer.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "providers": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$" }
+        }
+      }
     }
   },
   "required": ["window", "refresh", "layout", "theme", "motion", "lowThreshold", "startWithWindows", "providers", "bridge", "demo"]

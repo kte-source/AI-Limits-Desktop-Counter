@@ -18,6 +18,8 @@ pub struct Program {
     pub program: String,
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
+    /// Working folder; `None` keeps the app's own.
+    pub cwd: Option<std::path::PathBuf>,
     pub timeout: Duration,
 }
 
@@ -72,7 +74,12 @@ pub fn converse(
 }
 
 fn start(program: &Program) -> Result<Spawned, String> {
-    spawn(&program.program, &program.args, &program.env)
+    spawn(
+        &program.program,
+        &program.args,
+        &program.env,
+        program.cwd.as_deref(),
+    )
 }
 
 fn collect(
@@ -248,6 +255,7 @@ mod tests {
                 program: "/bin/echo".into(),
                 args: vec!["hello-limits".into()],
                 env: Vec::new(),
+                cwd: None,
                 timeout: Duration::from_secs(2),
             },
             false,
@@ -265,6 +273,7 @@ mod tests {
                 program: "/bin/sleep".into(),
                 args: vec!["5".into()],
                 env: Vec::new(),
+                cwd: None,
                 timeout: Duration::from_millis(200),
             },
             false,
@@ -279,6 +288,7 @@ mod tests {
             program: "/bin/sh".into(),
             args: vec!["-c".into(), script.into()],
             env: Vec::new(),
+            cwd: None,
             timeout,
         }
     }
@@ -311,6 +321,7 @@ mod tests {
                     "echo hi& start /b ping -n 20 127.0.0.1 >nul".into(),
                 ],
                 env: Vec::new(),
+                cwd: None,
                 timeout: Duration::from_secs(12),
             },
             true,

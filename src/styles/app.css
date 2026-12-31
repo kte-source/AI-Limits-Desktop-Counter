@@ -442,3 +442,31 @@ button { cursor: pointer; }
   align-items: center;
   gap: 6px;
 }
+
+/* Auto-start 5h counter subsection inside Refresh. */
+.start-counter {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.start-counter-list {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.start-counter-list[data-disabled="true"] { opacity: 0.6; }
+.start-counter-list .kicker { margin: 0; }
+.start-counter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+}
+.start-counter-item { padding: 4px 2px; }
+.start-counter-item[data-unsupported="true"] { opacity: 0.6; }
