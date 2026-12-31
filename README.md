@@ -8,22 +8,22 @@ change by editing a JSON file.
 
 ### Above the taskbar (default)
 
-Sits as a full-width strip right below your browser and above the Windows Start menu and taskbar (reserves its row as a Windows app bar so maximized windows stop above it; demo data):
+On first start the widget sits as a full-width strip **directly below your browser and above the Windows taskbar / Start menu**. It registers as a Windows app bar, so maximized windows stop above it (demo data):
 
 ![Docked strip above the Windows taskbar and Start menu, below a browser window (demo data)](docs/screenshots/above-taskbar.png)
 
-### On the taskbar
+### On the taskbar (optional)
 
-Can also sit directly on the Windows taskbar next to the Start menu and pinned apps (demo data):
+In **Settings → Window → Docked bar**, you can switch the bar to sit directly on the Windows taskbar next to the Start menu and pinned apps instead (demo data):
 
 ![Docked bar on the Windows taskbar next to the Start menu and browser icon (demo data)](docs/screenshots/on-taskbar.png)
 
 ### Compact floating widget
 
-Click `⇱` to undock into a compact floating card pinned to a screen corner (demo data):
+Click `⇱` to undock into a compact floating card pinned to a screen corner above the taskbar (demo data):
 
 <p>
-  <img src="docs/screenshots/compact.png" alt="Compact floating widget docked to the bottom-right corner above the taskbar (demo data)" width="420" />
+  <img src="docs/screenshots/compact.png" alt="Compact floating widget docked to the bottom-right corner above the taskbar (demo data)" width="392" />
 </p>
 
 The app runs the official CLIs you are already logged into. It never reads their login
