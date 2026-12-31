@@ -519,6 +519,25 @@ saved; a resize while displays come and go is ignored. A strip that covers the w
 area width is saved as `"full": true`, not as a pixel width, so it fills whichever monitor
 it is on and its resolution.
 
+## 2026-12-30: Test-build version badge on dev and test branches, Settings-only on main
+
+The owner asked to see which test version is running in the corner of the docked bar and in
+every view of the widget window when using `dev` or a test branch, while keeping `main`
+clean outside Settings. `Snapshot` now includes a `build` object derived from the
+compile-time `Channel` (`crates/core/src/version.rs`: `channel`, `branch`, short `commit`,
+and `testLabel` — `dev-YYMMDD.X` on `dev`, the branch name on any other non-`main` branch,
+and absent on `main` release/source or unknown builds).
+
+- **Bar:** on `dev` and test branches a `.branch-tag` badge sits in the left corner of the
+  bar (`grid-column: 1` on `above-taskbar` so the provider line stays centered on screen;
+  fixed left slot with a 112 px cap on `on-taskbar`). Absent on `main`.
+- **Widget window:** on `dev` and test branches the badge renders inside `.panel-content`
+  at the bottom-right corner so it is visible in every view (`compact`, `minimal`, `narrow`,
+  with `showHeader` on or off) and included in `fitHeight`. Absent on `main`.
+- **Settings:** every build shows its branch/channel in the Settings header and under About
+  (`main · YYMMDD.X` and `Channel: main (release)` / `main (source · <commit>)` on `main`;
+  the badge and commit hash on `dev` and test branches).
+
 ## 2026-12-31: README screenshots are rendered from the real built widget
 
 `README.md` previously showed only the original AgenticOS reference image

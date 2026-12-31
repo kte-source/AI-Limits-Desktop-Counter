@@ -33,7 +33,7 @@ pub use schedule::{after_failure, after_success, due, slot_at_start, Slot};
 pub use snapshot::{assemble, embedded_demo, DemoFile};
 pub use startup::startup_command;
 pub use watchdog::{Observation, WatchAction, Watchdog};
-pub use version::{embedded_version_label, read_version_label};
+pub use version::{build_info, embedded_version_label, read_version_label, BuildInfo};
 pub use update::{
     channel_from, check as check_update, download_release, remove_leftovers, source_root, swap_executable,
     write_release_marker,

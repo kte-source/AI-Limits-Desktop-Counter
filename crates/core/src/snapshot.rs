@@ -82,6 +82,7 @@ pub fn assemble(
         as_of,
         source: source.to_string(),
         update: Default::default(),
+        build: Default::default(),
     }
 }
 

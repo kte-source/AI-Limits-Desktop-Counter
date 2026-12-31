@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import type { Strings } from "../locale/en";
 import type { CatalogEntry, Model, SetupStep, Settings as SettingsData, Snapshot } from "../types";
+import { BranchBadge } from "./BranchBadge";
 import { Widget } from "./Widget";
 import { formatClock, issueText } from "../format";
 
@@ -110,7 +111,10 @@ export function Settings({ model, strings }: Props) {
 
   return (
     <div className="settings-page">
-      <h1 className="name">{strings.settingsTitle}</h1>
+      <div className="settings-head">
+        <h1 className="name">{strings.settingsTitle}</h1>
+        <SettingsBuildTag snapshot={snapshot} strings={strings} />
+      </div>
       <section className="group">
         <h2 className="section-label">{strings.preview}</h2>
         <div className="preview-wrap">
@@ -459,11 +463,14 @@ export function Settings({ model, strings }: Props) {
         </div>
       </section>
 
-      <section className="group">
+      <section className="group" id="about">
         <h2 className="section-label">{strings.about}</h2>
-        <p className="mono">
-          {strings.version} {snapshot.versionLabel}
-        </p>
+        <div className="about-build">
+          <p className="mono">
+            {strings.version} {snapshot.versionLabel}
+          </p>
+          <AboutBuildChannel snapshot={snapshot} strings={strings} />
+        </div>
         <div className="actions">
           <button type="button" className="choice" onClick={model.openConfig}>{strings.openConfig}</button>
           <button type="button" className="choice" onClick={model.reloadConfig}>{strings.reloadConfig}</button>
@@ -743,6 +750,47 @@ function LoginFolder({
       </p>
     </div>
   );
+}
+
+function SettingsBuildTag({ snapshot, strings }: { snapshot: Snapshot; strings: Strings }) {
+  const build = snapshot.build;
+  if (!build) return null;
+  if (build.testLabel) {
+    return <BranchBadge snapshot={snapshot} strings={strings} />;
+  }
+  if (build.branch) {
+    const kind = build.channel === "release" ? strings.buildRelease : strings.buildSource;
+    const summary = strings.mainBuildSummary(build.branch, kind, build.commit ?? undefined);
+    return (
+      <span className="mono muted foot settings-build-main" title={summary}>
+        {build.branch} · {snapshot.versionLabel}
+      </span>
+    );
+  }
+  return null;
+}
+
+function AboutBuildChannel({ snapshot, strings }: { snapshot: Snapshot; strings: Strings }) {
+  const build = snapshot.build;
+  if (!build) return null;
+  if (build.testLabel) {
+    return (
+      <p className="about-channel">
+        <span className="muted foot">{strings.buildChannel}</span>
+        <BranchBadge snapshot={snapshot} strings={strings} />
+        {build.commit ? <span className="mono muted foot">· {build.commit}</span> : null}
+      </p>
+    );
+  }
+  if (build.branch) {
+    const kind = build.channel === "release" ? strings.buildRelease : strings.buildSource;
+    return (
+      <p className="about-channel mono muted foot">
+        {strings.buildChannel}: {strings.mainBuildSummary(build.branch, kind, build.commit ?? undefined)}
+      </p>
+    );
+  }
+  return null;
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {

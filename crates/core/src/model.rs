@@ -454,6 +454,9 @@ pub struct Snapshot {
     /// A newer build and the Update button's state.
     #[serde(default)]
     pub update: crate::update::UpdateInfo,
+    /// Channel, branch, and test-build badge metadata for this executable.
+    #[serde(default)]
+    pub build: crate::version::BuildInfo,
 }
 
 /// Drop anything that must never reach the log or the UI.

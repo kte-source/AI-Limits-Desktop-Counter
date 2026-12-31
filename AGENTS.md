@@ -131,6 +131,22 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `build-261231.2` (released to `main` at the owner's request, via `dev-261231.3`),
+  `task/test-version-badge`: **test-version badge on `dev` and
+  test branches, Settings-only on `main`**. `crates/core/src/version.rs` (`BuildInfo` /
+  `build_info`) populates `snapshot.build` from the compile-time `Channel` (`dev-YYMMDD.X`
+  on `dev`, the branch name on other non-`main` branches, and no test badge on `main`).
+  On `dev` and test branches the badge renders in the left corner of the docked bar
+  (`above-taskbar` keeps the provider line centered; `on-taskbar` caps long branch names at
+  112 px with full branch/build/commit on hover), in the bottom-right of every undocked
+  widget view (`compact`, `minimal`, `narrow`, with `showHeader` on or off, included in
+  `fitHeight`), and in Settings (header + About). On `main` (release or source), the bar
+  and widget stay clean and only Settings shows the branch/channel (`main · YYMMDD.X` and
+  `Channel: main (release)` / `main (source · <commit>)`). Checked here: `cargo test
+  --workspace`, typecheck, build, `npm run test:scripts`, Playwright shots (`bar-*-dev.png`,
+  `bar-*-branch.png`, `widget-*-dev.png`, `widget-compact-branch.png`, `settings-dev.png`,
+  `settings-branch.png`). **Untested on Windows:** live `dev` / test-branch and `main`
+  release builds on a Windows taskbar.
 - `build-261231.1` (released to `main` at the owner's request, via `dev-261231.2`),
   `claude/build-tools-check`: **testing `dev` or a task branch says it
   needs build tools**. The update scripts and the Update button of a source build check for

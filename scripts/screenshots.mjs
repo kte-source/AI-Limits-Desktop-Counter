@@ -320,6 +320,73 @@ try {
   await open("?view=settings&demo=1");
   await page.getByLabel("Docked bar").selectOption("above-taskbar");
 
+  // Build / test-branch indicator: main shows in Settings only; dev and test branches show in Settings, bar corner, and every widget view.
+  await page.locator("#about").getByText("Channel: main (release)", { exact: false }).waitFor();
+  await page.locator(".settings-head").getByText("main · 261208.0", { exact: true }).waitFor();
+  if ((await page.locator(".branch-tag").count()) !== 0) throw new Error("main release should not show a test-build badge");
+
+  await open("?view=settings&demo=1&branch=main-source");
+  await page.locator("#about").getByText("Channel: main (source · 918173d)", { exact: false }).waitFor();
+  if ((await page.locator(".branch-tag").count()) !== 0) throw new Error("main source should not show a test-build badge");
+
+  await page.setViewportSize({ width: 1920, height: 32 });
+  await open("?fixture=demo&bar=above-taskbar");
+  if ((await page.locator(".branch-tag").count()) !== 0) throw new Error("main bar should not show a test-build badge");
+
+  for (const [branch, expected, kind, slug] of [
+    ["dev", "dev-261208.0", "dev", "dev"],
+    ["task/test-version-badge", "task/test-version-badge", "branch", "branch"],
+  ]) {
+    await page.setViewportSize({ width: 1920, height: 32 });
+    await open(`?fixture=demo&bar=above-taskbar&branch=${encodeURIComponent(branch)}`);
+    await taskbarBg();
+    const badge = page.locator(".bar-branch");
+    if ((await badge.textContent()) !== expected) throw new Error(`bar badge for ${branch} is ${await badge.textContent()}`);
+    if ((await badge.getAttribute("data-kind")) !== kind) throw new Error(`bar badge kind for ${branch} is ${await badge.getAttribute("data-kind")}`);
+    const badgeBox = await badge.boundingBox();
+    if (!badgeBox || badgeBox.x > 40) throw new Error(`bar badge is not in the left corner: ${JSON.stringify(badgeBox)}`);
+    const barLine = await page.locator(".bar-line").boundingBox();
+    const middle = (barLine.x + barLine.width / 2) - 1920 / 2;
+    if (Math.abs(middle) > 2) throw new Error(`with ${branch} badge the strip's line is ${middle}px off center`);
+    await page.screenshot({ path: `${out}/bar-above-taskbar-${slug}.png` });
+
+    await page.setViewportSize({ width: 620, height: 48 });
+    await open(`?fixture=demo&bar=on-taskbar&branch=${encodeURIComponent(branch)}`);
+    await taskbarBg();
+    if ((await page.locator(".bar-branch").textContent()) !== expected) throw new Error(`on-taskbar badge missing for ${branch}`);
+    const onBarBox = await page.locator(".bar-branch").boundingBox();
+    if (!onBarBox || onBarBox.x > 40) throw new Error(`on-taskbar badge is not in the left corner: ${JSON.stringify(onBarBox)}`);
+    await page.screenshot({ path: `${out}/bar-on-taskbar-${slug}.png` });
+
+    // Every undocked widget view (compact, compact without header, minimal, narrow) shows the test badge cleanly.
+    for (const [label, query, width] of [
+      ["compact", `?demo=1&layout=compact&branch=${encodeURIComponent(branch)}`, 360],
+      ["noheader", `?demo=1&layout=compact&header=0&branch=${encodeURIComponent(branch)}`, 360],
+      ["minimal", `?demo=1&layout=minimal&branch=${encodeURIComponent(branch)}`, 300],
+      ["narrow", `?demo=1&layout=compact&branch=${encodeURIComponent(branch)}`, 200],
+    ]) {
+      await page.setViewportSize({ width, height: 900 });
+      await open(query);
+      await page.waitForFunction(() => document.documentElement.dataset.fitHeight);
+      const fit = Number(await page.evaluate(() => document.documentElement.dataset.fitHeight));
+      await page.setViewportSize({ width, height: fit });
+      await page.waitForTimeout(80);
+      const widgetBadge = page.locator(".widget-branch .branch-tag");
+      if ((await widgetBadge.textContent()) !== expected) throw new Error(`${label} widget badge missing for ${branch}`);
+      const box = await page.locator(".panel").evaluate((el) => ({ over: el.scrollHeight - el.clientHeight, wide: el.scrollWidth - el.clientWidth }));
+      if (box.over > 1 || box.wide > 0) throw new Error(`${label} (${branch}) overflows: ${JSON.stringify(box)}`);
+      if (label === "compact" || (slug === "dev" && (label === "noheader" || label === "minimal"))) {
+        await page.screenshot({ path: `${out}/widget-${label}-${slug}.png` });
+      }
+    }
+
+    await page.setViewportSize({ width: 900, height: 1100 });
+    await open(`?view=settings&demo=1&branch=${encodeURIComponent(branch)}`);
+    if ((await page.locator(".settings-head .branch-tag").textContent()) !== expected) throw new Error(`settings header badge missing for ${branch}`);
+    if ((await page.locator("#about .branch-tag").textContent()) !== expected) throw new Error(`settings about badge missing for ${branch}`);
+    await page.screenshot({ path: `${out}/settings-${slug}.png`, fullPage: true });
+  }
+
   await browser.close();
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(`screenshots written to ${out}`);
