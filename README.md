@@ -6,7 +6,25 @@ A tiny always-on-top Windows widget that shows what is left of your AI subscript
 them. It sits in a screen corner, can be moved and resized, and has a tray menu you can
 change by editing a JSON file.
 
-![Look the widget is based on (demo data)](docs/reference/agenticos-limits-panel.png)
+### Above the taskbar (default)
+
+Sits as a full-width strip right below your browser and above the Windows Start menu and taskbar (reserves its row as a Windows app bar so maximized windows stop above it; demo data):
+
+![Docked strip above the Windows taskbar and Start menu, below a browser window (demo data)](docs/screenshots/above-taskbar.png)
+
+### On the taskbar
+
+Can also sit directly on the Windows taskbar next to the Start menu and pinned apps (demo data):
+
+![Docked bar on the Windows taskbar next to the Start menu and browser icon (demo data)](docs/screenshots/on-taskbar.png)
+
+### Compact floating widget
+
+Click `⇱` to undock into a compact floating card pinned to a screen corner (demo data):
+
+<p>
+  <img src="docs/screenshots/compact.png" alt="Compact floating widget docked to the bottom-right corner above the taskbar (demo data)" width="420" />
+</p>
 
 The app runs the official CLIs you are already logged into. It never reads their login
 tokens. When AgenticOS is open on this machine it reads that dashboard on `127.0.0.1`
@@ -152,10 +170,12 @@ cargo test --workspace
 npm run test:scripts
 npx playwright install chromium
 npm run shots
+npm run shots:readme
 ```
 
 `npm run shots` checks the widget and the settings window with the demo fixture and writes
-screenshots. Those checks do not cover the Windows window, the tray, the registry, a real
-CLI, or a running AgenticOS.
+verification screenshots; `npm run shots:readme` renders the showcase images in
+`docs/screenshots/` from the built app in demo mode. Those checks do not cover the Windows
+window, the tray, the registry, a real CLI, or a running AgenticOS.
 
 License: [MIT](LICENSE).

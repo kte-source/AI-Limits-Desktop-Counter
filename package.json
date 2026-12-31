@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "shots": "npm run build && node scripts/screenshots.mjs",
+    "shots:readme": "npm run build && node scripts/readme-screenshots.mjs",
     "test:core": "cargo test -p ai-limits-core",
     "test:scripts": "node --test scripts/update.test.mjs",
     "tauri": "tauri"

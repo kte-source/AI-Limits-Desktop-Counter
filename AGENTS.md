@@ -90,6 +90,8 @@ add features without rebuilding the app.
   repositories in a temp folder
 - `npm run shots` — Playwright checks and screenshots of the widget and settings in demo
   mode (needs the build, and Chromium via `npx playwright install chromium`)
+- `npm run shots:readme` — regenerates the README showcase screenshots in
+  `docs/screenshots/` from the built app in demo mode
 
 The desktop window, tray, transparent always-on-top behavior, docking on a real monitor,
 and a live AgenticOS are not covered by these commands. They need Windows.
@@ -129,6 +131,18 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `task/readme-screenshots` (pushed, awaiting merge to `dev`): **README screenshots from
+  the real program**. Replaced the old AgenticOS reference image in `README.md` with three
+  screenshots rendered from the built widget in demo mode (`scripts/readme-screenshots.mjs`,
+  `npm run shots:readme`): `docs/screenshots/above-taskbar.png` (full-width strip below a
+  browser window and above the Windows Start menu/taskbar),
+  `docs/screenshots/on-taskbar.png` (bar directly on the taskbar next to Start and the
+  browser icon), and `docs/screenshots/compact.png` (compact floating corner widget above
+  the taskbar). Checked here: `npm run typecheck`, `npm run build`, `npm run shots`,
+  `npm run shots:readme`, `npm run test:scripts`, `cargo test -p ai-limits-core`, and visual
+  inspection of all three generated PNGs. **Untested on Windows:** desktop window
+  compositing (these showcase images compose the real built UI in a transparent Playwright
+  iframe over a desktop backdrop; no personal data).
 - `build-261228.0` (released to `main` at the owner's request, via `dev-261228.0`),
   `claude/bar-width-after-wake`: **the strip keeps its full width
   after the screens wake**. The owner's strip came back at about half the screen width.
