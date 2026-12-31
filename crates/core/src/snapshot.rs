@@ -115,6 +115,7 @@ fn catalog_of(config: &AppConfig, providers: &[ProviderSnapshot]) -> Vec<Catalog
             program: provider.command.as_ref().map(|command| command.program.clone()),
             setup: provider.setup.clone(),
             links: provider.links.clone(),
+            supports_start_counter: crate::readers::start_counter_args(provider).is_some(),
         })
         .collect()
 }

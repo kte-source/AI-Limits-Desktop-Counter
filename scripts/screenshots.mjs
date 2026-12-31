@@ -181,6 +181,23 @@ try {
   await page.getByText("Only used when the widget is docked to a corner.", { exact: false }).waitFor();
   await page.getByLabel("Dock", { exact: true }).selectOption("bottom-right");
 
+  // Auto-start 5h counter: opt-in (default OFF), provider checkboxes unlock when enabled.
+  const startCounterBox = page.locator("#start-counter");
+  const startMaster = startCounterBox.getByLabel("Start 5h counter automatically", { exact: true });
+  if (await startMaster.isChecked()) throw new Error("Start 5h counter should default to OFF");
+  const startAnthropic = startCounterBox.getByLabel("Start 5h counter automatically for Anthropic", { exact: true });
+  if (!(await startAnthropic.isDisabled())) throw new Error("provider checkboxes should be disabled while master switch is OFF");
+  await startCounterBox.scrollIntoViewIfNeeded();
+  await startCounterBox.screenshot({ path: `${out}/settings-start-counter-off.png` });
+  await startMaster.check();
+  if (!(await startAnthropic.isEnabled()) || !(await startAnthropic.isChecked())) {
+    throw new Error("provider checkbox should be enabled and checked when master switch turns ON");
+  }
+  await startAnthropic.uncheck();
+  if (await startAnthropic.isChecked()) throw new Error("could not uncheck provider in start-counter list");
+  await startCounterBox.screenshot({ path: `${out}/settings-start-counter-on.png` });
+  await startMaster.uncheck();
+
   // The desktop settings window has no browser background: it must still be dark.
   await page.evaluate(() => { document.documentElement.dataset.browser = "0"; });
   const settingsBg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);

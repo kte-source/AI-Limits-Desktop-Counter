@@ -18,7 +18,7 @@ pub struct Spawned {
 }
 
 #[cfg(not(windows))]
-pub fn spawn(program: &str, args: &[String], env: &[(String, String)]) -> Result<Spawned, String> {
+pub fn spawn(program: &str, args: &[String], env: &[(String, String)], cwd: Option<&std::path::Path>) -> Result<Spawned, String> {
     use std::process::Stdio;
     let mut command = crate::command::build_command(program, args);
     command
@@ -27,6 +27,9 @@ pub fn spawn(program: &str, args: &[String], env: &[(String, String)]) -> Result
         .stderr(Stdio::piped());
     for (key, value) in env {
         command.env(key, value);
+    }
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
     }
     let mut child = command.spawn().map_err(|err| err.to_string())?;
     let stdin = child
@@ -187,7 +190,7 @@ mod win {
         block
     }
 
-    pub fn spawn(program: &str, args: &[String], env: &[(String, String)]) -> Result<Spawned, String> {
+    pub fn spawn(program: &str, args: &[String], env: &[(String, String)], cwd: Option<&std::path::Path>) -> Result<Spawned, String> {
         let (bin, prepared) = prepare_command(program, args, true);
         let line = if bin == "cmd.exe" && bin != program {
             // The `.cmd` shim line goes raw, as in `build_command`.
@@ -200,22 +203,23 @@ mod win {
         };
         let environment = environment(env);
         let hidden = hidden_desktop().and_then(|mut desktop| {
-            create(&line, &environment, Some(&mut desktop))
+            create(&line, &environment, cwd, Some(&mut desktop))
                 .map_err(|err| format!("starting it on the hidden desktop failed: {err}"))
         });
         match hidden {
             Ok(spawned) => Ok(spawned),
             Err(reason) => {
-                let mut spawned = create(&line, &environment, None)?;
+                let mut spawned = create(&line, &environment, cwd, None)?;
                 spawned.note = Some(format!("{reason}; the read ran on the normal desktop"));
                 Ok(spawned)
             }
         }
     }
 
-    fn create(line: &str, environment: &[u16], desktop: Option<&mut Vec<u16>>) -> Result<Spawned, String> {
+    fn create(line: &str, environment: &[u16], cwd: Option<&std::path::Path>, desktop: Option<&mut Vec<u16>>) -> Result<Spawned, String> {
         let mut command_line = wide(OsStr::new(line));
         let mut environment = environment.to_vec();
+        let cwd = cwd.map(|path| wide(path.as_os_str()));
         let _guard = SPAWNING.lock().unwrap_or_else(|err| err.into_inner());
         let sa = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -278,7 +282,7 @@ mod win {
                 1,
                 CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
                 environment.as_mut_ptr().cast(),
-                null(),
+                cwd.as_ref().map_or(null(), |path| path.as_ptr()),
                 &info.StartupInfo,
                 &mut process,
             )
@@ -354,7 +358,7 @@ mod tests {
         env: &[(String, String)],
     ) -> (String, Option<i32>, Option<String>) {
         let args: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
-        let mut spawned = spawn(program, &args, env).unwrap();
+        let mut spawned = spawn(program, &args, env, None).unwrap();
         drop(spawned.stdin.take());
         let mut out = String::new();
         spawned.stdout.read_to_string(&mut out).unwrap();
@@ -392,7 +396,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn stdin_reaches_the_child() {
-        let mut spawned = spawn("findstr", &["x".to_string()], &[]).unwrap();
+        let mut spawned = spawn("findstr", &["x".to_string()], &[], None).unwrap();
         let mut stdin = spawned.stdin.take().unwrap();
         stdin.write_all(b"axb\r\nnope\r\n").unwrap();
         drop(stdin);

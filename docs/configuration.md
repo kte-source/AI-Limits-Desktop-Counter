@@ -57,7 +57,9 @@ committed.
   "providers": ["claude-code", "codex", "antigravity", "grok"],
   "bridge": { "enabled": true, "ports": [7700, 7701], "prefer": "stable" },
   "demo": false,
-  "checkUpdates": true
+  "checkUpdates": true,
+  "loginFolders": {},
+  "startCounter": { "enabled": false, "providers": ["claude-code", "codex", "antigravity", "grok"] }
 }
 ```
 
@@ -118,6 +120,14 @@ committed.
   `AI Limits Desktop Counter` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
   The command is the current executable, quoted when the path contains spaces. On other
   systems the value is saved and the log says it applies only on Windows.
+- `startCounter` (Settings → Refresh → "Start 5h counter automatically", default off):
+  `enabled` (boolean) and `providers` (array of provider ids). When a CLI read shows that a
+  selected provider's `five_hour` window has not started, the widget sends a tiny "hi" hidden
+  and reads the limits again. It uses a little of the subscription limit: at most one message
+  per provider every 4 hours (the times are in `counter-start.txt` in this folder), none with
+  the weekly limit used up. If the window does not start, the reason stays on the provider's
+  row. Skipped in Demo mode, while AgenticOS is connected, and for providers without a
+  `five_hour` window.
 
 ## tray.json
 
@@ -246,6 +256,10 @@ fields with JSON Pointers):
   no one-line installer.
 - `links.usage` (optional, `https://` only): shown as "Open usage page" in the provider's
   setup steps.
+- `startCounterArgs` (optional, array of strings): arguments passed to `command.program`
+  when `startCounter` triggers for an idle 5-hour window. An empty array `[]` disables
+  auto-start for that provider; omitting it (as the shipped files do) uses the built-in
+  reader's command, or leaves a custom `command` provider unsupported.
 - A provider file with the id of a built-in provider overrides its fields (e.g. color or
   timeout) without replacing the reader.
 
