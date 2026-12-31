@@ -3,10 +3,29 @@
 A tiny always-on-top Windows widget that shows what is left of your AI subscription limits
 (Claude Code, Codex, Antigravity, Grok, and any provider you add in a config file): the
 5-hour and weekly windows as percent left, plus dollar amounts where the provider reports
-them. It sits in a screen corner, can be moved and resized, and has a tray menu you can
-change by editing a JSON file.
+them. By default it is a slim strip just above the taskbar; it can also sit on the taskbar
+or float in a screen corner. It has a tray menu you can change by editing a JSON file.
 
-![Look the widget is based on (demo data)](docs/reference/agenticos-limits-panel.png)
+The screenshots show the real widget with demo data; the desktop and taskbar around it are
+illustrative.
+
+### Above the taskbar (default)
+
+A full-width strip. Maximized windows stop above it.
+
+![Strip with the limits of three providers above the taskbar](docs/screenshots/above-taskbar.png)
+
+### On the taskbar
+
+Choose it in **Settings → Window → Docked bar**.
+
+![Bar with the limits of three providers on the taskbar](docs/screenshots/on-taskbar.png)
+
+### Floating
+
+Click `⇱` on the bar to turn it into a window you can move and resize.
+
+<img src="docs/screenshots/compact.png" alt="Compact widget with four providers in the bottom-right corner" width="392" />
 
 The app runs the official CLIs you are already logged into. It never reads their login
 tokens. When AgenticOS is open on this machine it reads that dashboard on `127.0.0.1`
@@ -152,10 +171,12 @@ cargo test --workspace
 npm run test:scripts
 npx playwright install chromium
 npm run shots
+npm run shots:readme
 ```
 
 `npm run shots` checks the widget and the settings window with the demo fixture and writes
-screenshots. Those checks do not cover the Windows window, the tray, the registry, a real
-CLI, or a running AgenticOS.
+verification screenshots; `npm run shots:readme` renders the showcase images in
+`docs/screenshots/` from the built app in demo mode. Those checks do not cover the Windows
+window, the tray, the registry, a real CLI, or a running AgenticOS.
 
 License: [MIT](LICENSE).

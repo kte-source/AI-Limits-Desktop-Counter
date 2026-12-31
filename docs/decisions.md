@@ -518,3 +518,25 @@ a resize that changes the height is Windows' and places the bar again instead of
 saved; a resize while displays come and go is ignored. A strip that covers the whole work
 area width is saved as `"full": true`, not as a pixel width, so it fills whichever monitor
 it is on and its resolution.
+
+## 2026-12-31: README screenshots are rendered from the real built widget
+
+`README.md` previously showed only the original AgenticOS reference image
+(`docs/reference/agenticos-limits-panel.png`), which stays in `docs/reference/` for the
+visual spec (`docs/design.md`). The README now displays three screenshots of the actual
+program rendered with Playwright from the production Vite build and the frozen demo
+fixture (`scripts/readme-screenshots.mjs`, `npm run shots:readme`):
+
+- `docs/screenshots/above-taskbar.png` — the default full-width strip between a dark
+  browser window and the Windows Start menu/taskbar.
+- `docs/screenshots/on-taskbar.png` — the docked bar sitting directly on the taskbar next
+  to the Start menu and browser icon.
+- `docs/screenshots/compact.png` — the compact floating card docked to the bottom-right
+  corner above the taskbar.
+
+Each scene embeds the live built app inside a transparent iframe (`data-browser="0"`) over
+a drawn desktop, browser edge and taskbar (demo data only), so the images can be made again
+whenever the UI changes. The README says that these surroundings are illustrative. GitHub
+shows README images about 840 px wide, so the bar scenes are at most 940 px wide and leave
+out one demo provider (Google, the widest); at the full width of four providers the numbers
+were too small to read.

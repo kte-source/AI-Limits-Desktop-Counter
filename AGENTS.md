@@ -90,6 +90,8 @@ add features without rebuilding the app.
   repositories in a temp folder
 - `npm run shots` — Playwright checks and screenshots of the widget and settings in demo
   mode (needs the build, and Chromium via `npx playwright install chromium`)
+- `npm run shots:readme` — regenerates the README showcase screenshots in
+  `docs/screenshots/` from the built app in demo mode
 
 The desktop window, tray, transparent always-on-top behavior, docking on a real monitor,
 and a live AgenticOS are not covered by these commands. They need Windows.
@@ -129,6 +131,13 @@ and a live AgenticOS are not covered by these commands. They need Windows.
 
 ## Status (keep updated)
 
+- `dev-261231.0` (merged into `dev` at the owner's request), `task/readme-screenshots`:
+  **README screenshots of the real widget**. Three images in
+  `docs/screenshots/` (strip above the taskbar, bar on the taskbar, floating compact) replace
+  the AgenticOS reference image; `npm run shots:readme` makes them from the built app with
+  demo data over a drawn desktop. The bar images show three providers so the numbers stay
+  readable at GitHub's width, and the README intro names the strip as the default. Docs and a
+  script only, nothing to test on Windows.
 - `build-261228.0` (released to `main` at the owner's request, via `dev-261228.0`),
   `claude/bar-width-after-wake`: **the strip keeps its full width
   after the screens wake**. The owner's strip came back at about half the screen width.
@@ -140,7 +149,8 @@ and a live AgenticOS are not covered by these commands. They need Windows.
   2560 px monitor at the origin, the recovery puts the strip there, and that width was
   saved as the user's. Checked here: `cargo test --workspace` (new dock tests), `cargo
   check` for a Windows target. **Untested on Windows:** the wake itself.
-- `dev-261223.0` (merged into `dev` at the owner's request), `fix/themes-and-opacity`:
+- `build-261223.0` (released to `main` at the owner's request, via `dev-261223.0`),
+  `fix/themes-and-opacity`:
   **all built-in dark glass themes, new Gold theme, terracotta Amber, and working Opacity**. `crates/core/src/config.rs`
   now prepends the five built-in themes (`Reactor`, `Amber`, `Aurora`, `Crimson`,
   `Graphite`) before `themes/*.json` (`Forest`, new yellow-gold `Gold` in
