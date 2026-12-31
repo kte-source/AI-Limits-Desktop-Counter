@@ -37,7 +37,8 @@ merged task. "Untested" notes say what was true when the build was made.
   process only; Help and README say so. Checked here: `cargo test --workspace`, typecheck,
   build, Help screenshot. **Untested on Windows:** that the owner's flash is gone with
   Windows Terminal as the default terminal.
-- `dev-261231.0` (merged into `dev` at the owner's request), `task/readme-screenshots`:
+- `build-261231.0` (released to `main` at the owner's request, via `dev-261231.0`),
+  `task/readme-screenshots`:
   **README screenshots of the real widget**. Three images in
   `docs/screenshots/` (strip above the taskbar, bar on the taskbar, floating compact) replace
   the AgenticOS reference image; `npm run shots:readme` makes them from the built app with
