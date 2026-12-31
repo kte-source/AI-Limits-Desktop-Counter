@@ -208,8 +208,19 @@ button { cursor: pointer; }
   column-gap: 8px;
   padding: 0 4px;
 }
+.bar-shell[data-place="above-taskbar"] .bar-branch {
+  grid-column: 1;
+  justify-self: start;
+  margin-left: 8px;
+  min-width: 0;
+  max-width: calc(100% - 8px);
+}
 .bar-shell[data-place="above-taskbar"] .bar-line { grid-column: 2; }
 .bar-shell[data-place="above-taskbar"] .bar-actions { grid-column: 3; justify-self: end; }
+.bar-shell[data-place="on-taskbar"] .bar-branch {
+  flex: 0 0 auto;
+  max-width: 112px;
+}
 .resize-handle.bar-w,
 .resize-handle.bar-e { top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .resize-handle.bar-w { left: 0; }
@@ -406,3 +417,28 @@ button { cursor: pointer; }
 .help-item { display: flex; flex-direction: column; gap: 2px; }
 .help-title { margin: 0; color: var(--text-1); font-weight: 600; }
 .help-item .foot { margin: 0; line-height: 1.45; }
+
+/* Test-build badge in the widget window (every view) and build channel in Settings. */
+.widget-branch {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  min-width: 0;
+}
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.settings-head .name { margin: 0; }
+.settings-build-main { white-space: nowrap; }
+.about-build { display: flex; flex-direction: column; gap: 4px; }
+.about-build p { margin: 0; }
+.about-channel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

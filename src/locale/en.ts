@@ -83,6 +83,14 @@ export const en = {
   showProvider: (name: string) => `Show ${name}`,
   about: "About",
   version: "Build",
+  buildChannel: "Channel",
+  buildRelease: "release",
+  buildSource: "source",
+  testBuildLabel: (label: string) => `Test build: ${label}`,
+  testBuildTitle: (label: string, build: string, commit?: string) =>
+    commit ? `Test build: ${label} · build ${build} · ${commit}` : `Test build: ${label} · build ${build}`,
+  mainBuildSummary: (branch: string, kind: string, commit?: string) =>
+    commit ? `${branch} (${kind} · ${commit})` : `${branch} (${kind})`,
   openConfig: "Open config folder",
   reloadConfig: "Reload config",
   openLog: "Open log",

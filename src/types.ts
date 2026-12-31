@@ -120,6 +120,17 @@ export interface CatalogEntry {
   links: Record<string, string>;
 }
 
+export interface BuildInfo {
+  /** `release`, `source`, or `unknown`. */
+  channel: "release" | "source" | "unknown" | string;
+  /** Branch name (`main`, `dev`, or a test branch name), when known. */
+  branch?: string | null;
+  /** Short commit hash (7 characters) for source builds. */
+  commit?: string | null;
+  /** Short badge label for test builds (`dev-YYMMDD.X` on `dev`, or the branch name elsewhere). Absent on `main`. */
+  testLabel?: string | null;
+}
+
 export interface Snapshot {
   providers: ProviderSnapshot[];
   catalog: CatalogEntry[];
@@ -132,6 +143,7 @@ export interface Snapshot {
   asOf: string;
   source: "demo" | "bridge" | "none" | string;
   update: UpdateInfo;
+  build?: BuildInfo;
 }
 
 export interface UpdateInfo {

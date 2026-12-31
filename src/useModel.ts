@@ -12,7 +12,7 @@ import moneyFile from "../config/fixtures/money.json";
 import errorFile from "../config/fixtures/error.json";
 import nodataFile from "../config/fixtures/nodata.json";
 import { en } from "./locale/en";
-import type { Model, ProviderSnapshot, Settings, Snapshot, Theme, UpdateInfo } from "./types";
+import type { BuildInfo, Model, ProviderSnapshot, Settings, Snapshot, Theme, UpdateInfo } from "./types";
 
 const BUILTIN_THEMES: Theme[] = [
   { id: "reactor", name: "Reactor", tokens: [] },
@@ -78,7 +78,32 @@ function browserUpdate(param: string | null): UpdateInfo {
   };
 }
 
-function browserSnapshot(settings: Settings, fixtureName: string | null, update: string | null): Snapshot {
+/**
+ * `?branch=dev` or `?branch=fix/example` previews the test-build badge; `?branch=main-source`
+ * previews a local source build of `main`. Default is a `main` release build.
+ */
+function browserBuild(param: string | null, version: string): BuildInfo {
+  if (!param || param === "main" || param === "release") {
+    return { channel: "release", branch: "main" };
+  }
+  if (param === "main-source") {
+    return { channel: "source", branch: "main", commit: "918173d" };
+  }
+  if (param === "unknown") {
+    return { channel: "unknown" };
+  }
+  if (param === "dev") {
+    return { channel: "source", branch: "dev", commit: "2feabf5", testLabel: `dev-${version}` };
+  }
+  return { channel: "source", branch: param, commit: "a1b2c3d", testLabel: param };
+}
+
+function browserSnapshot(
+  settings: Settings,
+  fixtureName: string | null,
+  update: string | null,
+  branch: string | null,
+): Snapshot {
   const fixture = fixtureName ? FIXTURES[fixtureName] : settings.demo ? FIXTURES.demo : null;
   const providers = fixture
     ? settings.providers.flatMap((id) => fixture.providers.filter((provider) => provider.id === id))
@@ -97,6 +122,7 @@ function browserSnapshot(settings: Settings, fixtureName: string | null, update:
         };
         return [empty];
       });
+  const versionLabel = "261208.0";
   return {
     providers,
     catalog: CATALOG.map((provider) => ({
@@ -113,11 +139,12 @@ function browserSnapshot(settings: Settings, fixtureName: string | null, update:
     settings,
     themes: themes(),
     bridge: { connected: false, others: [], readOnly: true },
-    versionLabel: "261208.0",
+    versionLabel,
     demo: Boolean(fixture),
     asOf: fixture?.asOf ?? new Date().toISOString(),
     source: fixture ? "demo" : "none",
     update: browserUpdate(update),
+    build: browserBuild(branch, versionLabel),
   };
 }
 
@@ -145,6 +172,7 @@ function useBrowserModel(active: boolean): Model {
     if (theme) settings.theme = theme;
     if (motion === "full" || motion === "calm" || motion === "off") settings.motion = motion;
     if (params.get("autoHeight") === "0") settings.window = { ...settings.window, autoHeight: false };
+    if (params.get("header") === "0") settings.window = { ...settings.window, showHeader: false };
     // The shipped default is the strip above the taskbar; the preview shows the window
     // unless `bar` asks for the bar, so each look has its own URL.
     const bar = params.get("bar");
@@ -153,7 +181,8 @@ function useBrowserModel(active: boolean): Model {
         ? { ...settings.window, taskbarDock: true, taskbarPlace: bar }
         : { ...settings.window, taskbarDock: false };
     const update = params.get("update");
-    return { settings, fixture: fixture ?? (settings.demo ? "demo" : null), update };
+    const branch = params.get("branch");
+    return { settings, fixture: fixture ?? (settings.demo ? "demo" : null), update, branch };
   }, []);
   const [settings, setSettings] = useState<Settings>(initial.settings);
   const [refreshing, setRefreshing] = useState(false);
@@ -161,8 +190,8 @@ function useBrowserModel(active: boolean): Model {
 
   const fixtureName = initial.fixture && settings.demo ? initial.fixture : settings.demo ? "demo" : null;
   const snapshot = useMemo(
-    () => (active ? browserSnapshot(settings, fixtureName, initial.update) : null),
-    [active, settings, fixtureName, initial.update],
+    () => (active ? browserSnapshot(settings, fixtureName, initial.update, initial.branch) : null),
+    [active, settings, fixtureName, initial.update, initial.branch],
   );
 
   return {
